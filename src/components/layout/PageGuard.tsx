@@ -11,9 +11,11 @@ interface PageGuardProps {
 
 export const PageGuard: React.FC<PageGuardProps> = ({ pageId, children }) => {
   const { pages, loading, canAccess } = useUI();
-  const { role } = useAuth();
+  const { role, loading: authLoading, currentUser } = useAuth();
 
-  if (loading) return <div className="flex-center min-h-screen">Loading...</div>;
+  if (loading || authLoading || (currentUser && !role)) {
+    return <div className="flex-center min-h-screen">Loading...</div>;
+  }
   if (!role) return <Navigate to="/login" replace />;
 
   const page = pages.find(p => p.id === pageId);

@@ -66,7 +66,11 @@ const MasterCoveragePlanTable: React.FC<MasterCoveragePlanTableProps> = ({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '16px' }}>
               {onBack && (
-                <button onClick={onBack} className="btn" style={{ padding: '6px 12px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-main)', fontSize: '13px', cursor: 'pointer' }}>
+                <button 
+                  onClick={onBack} 
+                  className="btn min-h-[44px] active:scale-95" 
+                  style={{ minHeight: '44px', padding: '8px 16px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-main)', fontSize: '13px', cursor: 'pointer', touchAction: 'manipulation' }}
+                >
                   &larr; Back
                 </button>
               )}
@@ -87,21 +91,23 @@ const MasterCoveragePlanTable: React.FC<MasterCoveragePlanTableProps> = ({
             </div>
           </div>
           
-          <div style={{ display: 'flex', gap: '32px' }}>
+          <div style={{ display: 'flex', gap: '32px', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ fontSize: '12px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Coverage Day</div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxWidth: '300px' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxWidth: '320px' }}>
                 {days.map(day => (
                   <button
                     key={day}
                     onClick={() => onDayChange(day)}
-                    className={`btn ${selectedDay === day ? 'btn-primary' : ''}`}
+                    className={`btn min-h-[44px] min-w-[44px] active:scale-95 ${selectedDay === day ? 'btn-primary' : ''}`}
                     style={{ 
+                      minHeight: '44px',
                       background: selectedDay === day ? 'var(--accent-primary)' : 'var(--bg-dark)',
                       color: selectedDay === day ? 'white' : 'var(--text-main)',
                       border: `1px solid ${selectedDay === day ? 'var(--accent-primary)' : 'var(--border)'}`,
-                      padding: '6px 12px',
-                      fontSize: '13px'
+                      padding: '8px 14px',
+                      fontSize: '13px',
+                      touchAction: 'manipulation'
                     }}
                   >
                     {day}
@@ -112,18 +118,20 @@ const MasterCoveragePlanTable: React.FC<MasterCoveragePlanTableProps> = ({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ fontSize: '12px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Weekly Coverage</div>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {weeks.map(w => (
                   <button
                     key={w.id}
                     onClick={() => onWeekChange(w.id)}
-                    className={`btn ${selectedWeek === w.id ? 'btn-primary' : ''}`}
+                    className={`btn min-h-[44px] min-w-[44px] active:scale-95 ${selectedWeek === w.id ? 'btn-primary' : ''}`}
                     style={{ 
+                      minHeight: '44px',
                       background: selectedWeek === w.id ? 'var(--accent-primary)' : 'var(--bg-dark)',
                       color: selectedWeek === w.id ? 'white' : 'var(--text-main)',
                       border: `1px solid ${selectedWeek === w.id ? 'var(--accent-primary)' : 'var(--border)'}`,
-                      padding: '6px 12px',
-                      fontSize: '13px'
+                      padding: '8px 14px',
+                      fontSize: '13px',
+                      touchAction: 'manipulation'
                     }}
                   >
                     {w.label}
@@ -131,18 +139,18 @@ const MasterCoveragePlanTable: React.FC<MasterCoveragePlanTableProps> = ({
                 ))}
               </div>
               
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', alignSelf: 'flex-end', marginTop: 'auto' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', alignSelf: 'flex-start', marginTop: 'auto' }}>
                 {(role === 'admin' || role === 'manager' || role === 'supervisor') && (
                   <button 
                     onClick={() => exportMcp([salesman], customers, `MCP_${salesman.id}`)}
-                    className="btn btn-outline" 
-                    style={{ padding: '4px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', borderRadius: '4px', background: 'var(--bg-dark)', color: 'var(--text-main)', border: '1px solid var(--border)', cursor: 'pointer' }}
+                    className="btn btn-outline min-h-[44px] min-w-[44px] active:scale-95" 
+                    style={{ minHeight: '44px', padding: '8px 14px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', borderRadius: '8px', background: 'var(--bg-dark)', color: 'var(--text-main)', border: '1px solid var(--border)', cursor: 'pointer', touchAction: 'manipulation' }}
                     title="Export MCP to Excel"
                   >
-                    <Download size={14} /> Export
+                    <Download size={16} /> Export
                   </button>
                 )}
-                <div style={{ background: 'var(--accent-primary)', color: 'white', padding: '4px 16px', borderRadius: '4px', fontWeight: 'bold', fontSize: '14px' }}>
+                <div style={{ minHeight: '44px', display: 'inline-flex', alignItems: 'center', background: 'var(--accent-primary)', color: 'white', padding: '0 16px', borderRadius: '8px', fontWeight: 'bold', fontSize: '14px' }}>
                   Planned: {filteredCustomers.length}
                 </div>
               </div>
@@ -152,14 +160,14 @@ const MasterCoveragePlanTable: React.FC<MasterCoveragePlanTableProps> = ({
       </div>
 
       {/* Table */}
-      <div className="glass-panel" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <div style={{ overflowX: 'auto', flex: 1 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '1000px' }}>
+      <div className="glass-panel" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0 }}>
+        <div className="table-scroll-container" style={{ flex: 1 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '920px' }}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
               <tr style={{ background: 'var(--bg-dark)' }}>
+                <th className="sticky-col sticky-col-shadow" style={{ padding: '12px 14px', borderBottom: '2px solid var(--border)', borderRight: '1px solid var(--border)', textAlign: 'left', width: '220px', color: 'var(--text-muted)', fontSize: '12px', fontWeight: 600 }}>Account Name</th>
                 <th style={{ padding: '12px', borderBottom: '2px solid var(--border)', borderRight: '1px solid var(--border)', textAlign: 'center', width: '50px', color: 'var(--text-muted)', fontSize: '12px', fontWeight: 600 }}>Seq</th>
                 <th style={{ padding: '12px', borderBottom: '2px solid var(--border)', borderRight: '1px solid var(--border)', textAlign: 'left', width: '120px', color: 'var(--text-muted)', fontSize: '12px', fontWeight: 600 }}>Account Code</th>
-                <th style={{ padding: '12px', borderBottom: '2px solid var(--border)', borderRight: '1px solid var(--border)', textAlign: 'left', color: 'var(--text-muted)', fontSize: '12px', fontWeight: 600 }}>Account Name</th>
                 <th style={{ padding: '12px', borderBottom: '2px solid var(--border)', borderRight: '1px solid var(--border)', textAlign: 'left', width: '120px', color: 'var(--text-muted)', fontSize: '12px', fontWeight: 600 }}>CustClass</th>
                 <th style={{ padding: '12px', borderBottom: '2px solid var(--border)', borderRight: '1px solid var(--border)', textAlign: 'left', width: '150px', color: 'var(--text-muted)', fontSize: '12px', fontWeight: 600 }}>Barangay</th>
                 <th style={{ padding: '12px', borderBottom: '2px solid var(--border)', borderRight: '1px solid var(--border)', textAlign: 'left', width: '150px', color: 'var(--text-muted)', fontSize: '12px', fontWeight: 600 }}>Town/City</th>
@@ -185,10 +193,10 @@ const MasterCoveragePlanTable: React.FC<MasterCoveragePlanTableProps> = ({
                   const isWk4 = selectedWeek.includes('W4') || selectedWeek === 'WKLY';
                   
                   return (
-                    <tr key={c.id} style={{ borderBottom: '1px solid var(--border)', '&:hover': { background: 'var(--bg-panel-hover)' } } as any}>
+                    <tr key={c.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                      <td className="sticky-col sticky-col-shadow" style={{ padding: '10px 14px', borderRight: '1px solid var(--border)', color: 'var(--text-main)', fontSize: '13px', fontWeight: 500, maxWidth: '220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</td>
                       <td style={{ padding: '8px 12px', borderRight: '1px solid var(--border)', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>{index + 1}</td>
                       <td style={{ padding: '8px 12px', borderRight: '1px solid var(--border)', color: 'var(--text-main)', fontSize: '13px', fontFamily: 'monospace' }}>{c.id}</td>
-                      <td style={{ padding: '8px 12px', borderRight: '1px solid var(--border)', color: 'var(--text-main)', fontSize: '13px', fontWeight: 500 }}>{c.name}</td>
                       <td style={{ padding: '8px 12px', borderRight: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '120px' }} title={c.customerClass}>{c.customerClass}</td>
                       <td style={{ padding: '8px 12px', borderRight: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: '13px' }}>{c.barangay}</td>
                       <td style={{ padding: '8px 12px', borderRight: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: '13px' }}>{c.city}</td>

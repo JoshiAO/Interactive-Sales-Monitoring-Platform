@@ -50,6 +50,7 @@ const Layout: React.FC = () => {
   }, []);
 
   const handleLogout = async () => {
+    window.dispatchEvent(new CustomEvent('start-logout-splash'));
     await logout();
   };
 
@@ -170,7 +171,12 @@ const Layout: React.FC = () => {
       {/* Mobile Top Header */}
       <header className="glass-panel desktop-hidden" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '60px', padding: '0 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 50, borderBottom: '1px solid var(--border)', borderRadius: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button onClick={() => setIsMobileMenuOpen(true)} style={{ background: 'transparent', border: 'none', color: 'var(--text-main)' }}>
+          <button 
+            onClick={() => setIsMobileMenuOpen(true)} 
+            className="btn-icon min-h-[44px] min-w-[44px] active:scale-95" 
+            style={{ background: 'transparent', border: 'none', color: 'var(--text-main)', minHeight: '44px', minWidth: '44px' }}
+            aria-label="Open Navigation Menu"
+          >
             <Menu size={24} />
           </button>
           <h2 style={{ color: 'var(--accent-primary)', fontSize: '18px', margin: 0 }}>Sales Monitoring</h2>
@@ -180,8 +186,18 @@ const Layout: React.FC = () => {
       {/* Mobile Navigation Drawer Overlay */}
       <div className={`desktop-hidden mobile-overlay ${isMobileMenuOpen ? 'open' : ''}`} onClick={() => setIsMobileMenuOpen(false)}>
         <aside className={`mobile-sidebar ${isMobileMenuOpen ? 'open' : ''}`} onClick={e => e.stopPropagation()}>
-          <div style={{ marginBottom: '32px' }}>
-            <h2 style={{ color: 'var(--accent-primary)', fontSize: '20px', margin: '0 0 16px 0' }}>Sales Monitoring</h2>
+          <div style={{ marginBottom: '24px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h2 style={{ color: 'var(--accent-primary)', fontSize: '20px', margin: 0 }}>Sales Monitoring</h2>
+              <button 
+                onClick={() => setIsMobileMenuOpen(false)} 
+                className="btn-icon min-h-[44px] min-w-[44px] active:scale-95"
+                style={{ minHeight: '44px', minWidth: '44px' }}
+                aria-label="Close Navigation Menu"
+              >
+                <X size={20} />
+              </button>
+            </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <div style={{ position: 'relative', width: '40px', height: '40px', borderRadius: '50%', flexShrink: 0 }}>
                 {photoURL ? (
@@ -308,9 +324,10 @@ const Layout: React.FC = () => {
 
       {/* Mobile Floating Action Button (FAB) */}
       <button
-        className="desktop-hidden interactive"
+        className="desktop-hidden interactive min-h-[56px] min-w-[56px] active:scale-95"
         onClick={() => setIsPerformancePanelOpen(true)}
-        style={{ position: 'fixed', bottom: '24px', right: '24px', width: '56px', height: '56px', borderRadius: '50%', background: 'var(--accent-primary)', color: 'white', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(0,0,0,0.3)', zIndex: 40 }}
+        style={{ position: 'fixed', bottom: '24px', right: '24px', width: '56px', height: '56px', minHeight: '56px', minWidth: '56px', borderRadius: '50%', background: 'var(--accent-primary)', color: 'white', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 16px rgba(0,0,0,0.4)', zIndex: 40 }}
+        aria-label="Open Performance Panel"
       >
         <BarChart2 size={24} />
       </button>
@@ -325,7 +342,12 @@ const Layout: React.FC = () => {
           <div style={{ position: 'relative', height: '100%', width: '100%', maxWidth: '100%', background: 'var(--bg-dark)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div style={{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'var(--bg-dark)', zIndex: 10 }}>
               <h2 style={{ margin: 0, fontSize: '18px', color: 'var(--text-main)' }}>Performance Panel</h2>
-              <button className="btn-icon" onClick={() => setIsPerformancePanelOpen(false)}>
+              <button 
+                className="btn-icon min-h-[44px] min-w-[44px] active:scale-95" 
+                style={{ minHeight: '44px', minWidth: '44px' }}
+                onClick={() => setIsPerformancePanelOpen(false)}
+                aria-label="Close Performance Panel"
+              >
                 <X size={24} />
               </button>
             </div>

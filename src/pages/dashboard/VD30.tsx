@@ -206,22 +206,26 @@ const VD30: React.FC = () => {
           {(role === 'manager' || role === 'admin' || role === 'supervisor') && (
             <button
               onClick={() => exportVd30ToExcel(data.salesmen, data.refVd30Items, availableTeams, `VD30_Performance_${new Date().toISOString().split('T')[0]}.xlsx`)}
+              className="min-h-[44px] active:scale-95"
               style={{
-                padding: '6px 16px',
-                borderRadius: '8px',
+                minHeight: '44px',
+                padding: '8px 18px',
+                borderRadius: '10px',
                 border: 'none',
                 backgroundColor: '#10B981', // green for excel
                 color: '#fff',
                 fontSize: '13px',
                 fontWeight: 600,
                 cursor: 'pointer',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '8px'
+                gap: '8px',
+                boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)',
+                touchAction: 'manipulation'
               }}
               title="Export VD30 Data to Excel"
             >
-              <Download size={16} /> Export to Excel
+              <Download size={18} /> Export to Excel
             </button>
           )}
           {(role === 'manager' || role === 'admin') && availableTeams.length > 0 && (
@@ -230,16 +234,23 @@ const VD30: React.FC = () => {
                 <button
                   key={t}
                   onClick={() => setSelectedTeam(t)}
+                  className={`filter-pill min-h-[44px] min-w-[44px] active:scale-95 ${selectedTeam === t ? 'active' : ''}`}
                   style={{
-                    padding: '4px 12px',
-                    borderRadius: '16px',
+                    minHeight: '44px',
+                    padding: '8px 16px',
+                    borderRadius: '22px',
                     border: '1px solid',
                     borderColor: selectedTeam === t ? 'var(--accent-primary)' : 'var(--border)',
-                    backgroundColor: selectedTeam === t ? 'var(--accent-primary)' : 'rgba(0,0,0,0.2)',
+                    backgroundColor: selectedTeam === t ? 'var(--accent-primary)' : 'rgba(0,0,0,0.3)',
                     color: selectedTeam === t ? '#fff' : 'var(--text-muted)',
-                    fontSize: '12px',
+                    fontSize: '13px',
+                    fontWeight: 500,
                     cursor: 'pointer',
-                    transition: 'all 0.2s'
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'all 0.15s ease-out',
+                    touchAction: 'manipulation'
                   }}
                 >
                   {t}
@@ -248,18 +259,22 @@ const VD30: React.FC = () => {
               {selectedTeam !== 'all' && (
                 <button
                   onClick={() => setSelectedTeam('all')}
+                  className="min-h-[44px] min-w-[44px] active:scale-95"
                   style={{
-                    padding: '4px 12px',
-                    borderRadius: '16px',
+                    minHeight: '44px',
+                    padding: '8px 16px',
+                    borderRadius: '22px',
                     border: 'none',
-                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    backgroundColor: 'rgba(239, 68, 68, 0.15)',
                     color: 'var(--accent-danger)',
-                    fontSize: '12px',
+                    fontSize: '13px',
+                    fontWeight: 500,
                     cursor: 'pointer',
                     marginLeft: '4px',
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '4px'
+                    gap: '4px',
+                    touchAction: 'manipulation'
                   }}
                 >
                   Clear
@@ -296,14 +311,14 @@ const VD30: React.FC = () => {
       <h3 style={{ marginBottom: '16px', fontSize: '18px', color: 'var(--text-main)' }}>Itemized Performance (Top 30 Core)</h3>
       <div style={{ 
         display: 'grid', 
-        gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', 
-        gap: '16px' 
+        gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 250px), 1fr))', 
+        gap: '14px' 
       }}>
         {displayItems.map(item => (
           <div 
             key={item.code} 
-            className="glass-panel interactive" 
-            style={{ padding: '16px', cursor: 'pointer' }} 
+            className="glass-panel interactive active:scale-98" 
+            style={{ padding: '16px', cursor: 'pointer', touchAction: 'manipulation' }} 
             onClick={() => {
               setSelectedItem(item);
               setModalTab('products');

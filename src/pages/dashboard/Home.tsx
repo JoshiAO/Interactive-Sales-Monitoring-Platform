@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card } from '../../components/ui/Card';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { Target, TrendingUp, PhilippinePeso, Activity } from 'lucide-react';
@@ -35,6 +35,13 @@ const Home: React.FC = () => {
   if (role === 'warehouse_supervisor') {
     return <Navigate to="/ageing" replace />;
   }
+
+  useEffect(() => {
+    const isDataLoaded = (!loading || data.salesmen.length > 0) && (!npdLoading || npdItems.length > 0);
+    if (isDataLoaded) {
+      window.dispatchEvent(new CustomEvent('app-page-ready'));
+    }
+  }, [loading, data.salesmen.length, npdLoading, npdItems.length]);
   
   if ((loading && data.salesmen.length === 0) || (npdLoading && npdItems.length === 0)) {
     return <PageSkeleton />;
@@ -67,16 +74,23 @@ const Home: React.FC = () => {
               <button
                 key={t}
                 onClick={() => setSelectedTeam(t)}
+                className={`filter-pill min-h-[44px] min-w-[44px] active:scale-95 ${selectedTeam === t ? 'active' : ''}`}
                 style={{
-                  padding: '4px 12px',
-                  borderRadius: '16px',
+                  minHeight: '44px',
+                  padding: '8px 16px',
+                  borderRadius: '22px',
                   border: '1px solid',
                   borderColor: selectedTeam === t ? 'var(--accent-primary)' : 'var(--border)',
-                  backgroundColor: selectedTeam === t ? 'var(--accent-primary)' : 'rgba(0,0,0,0.2)',
+                  backgroundColor: selectedTeam === t ? 'var(--accent-primary)' : 'rgba(0,0,0,0.3)',
                   color: selectedTeam === t ? '#fff' : 'var(--text-muted)',
-                  fontSize: '12px',
+                  fontSize: '13px',
+                  fontWeight: 500,
                   cursor: 'pointer',
-                  transition: 'all 0.2s'
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  transition: 'all 0.15s ease-out',
+                  touchAction: 'manipulation'
                 }}
               >
                 {t}
@@ -85,18 +99,22 @@ const Home: React.FC = () => {
             {selectedTeam !== 'all' && (
               <button
                 onClick={() => setSelectedTeam('all')}
+                className="min-h-[44px] min-w-[44px] active:scale-95"
                 style={{
-                  padding: '4px 12px',
-                  borderRadius: '16px',
+                  minHeight: '44px',
+                  padding: '8px 16px',
+                  borderRadius: '22px',
                   border: 'none',
-                  backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                  backgroundColor: 'rgba(239, 68, 68, 0.15)',
                   color: 'var(--accent-danger)',
-                  fontSize: '12px',
+                  fontSize: '13px',
+                  fontWeight: 500,
                   cursor: 'pointer',
                   marginLeft: '4px',
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '4px'
+                  gap: '4px',
+                  touchAction: 'manipulation'
                 }}
               >
                 Clear
@@ -106,13 +124,8 @@ const Home: React.FC = () => {
         )}
       </div>
 
-      {/* KPI Cards */}
-      <div style={{ 
-        display: 'grid', 
-        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
-        gap: '20px', 
-        marginBottom: '32px' 
-      }}>
+      {/* KPI Cards: Responsive 2x2 on Mobile/Tablet, 4x1 on Desktop */}
+      <div className="kpi-grid">
         <Card title="Target" value={formatCurrency(data.target)} icon={<Target size={20} />} subtitle="Monthly Goal" />
         <Card title={
           <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

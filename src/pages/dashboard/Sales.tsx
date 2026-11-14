@@ -31,22 +31,26 @@ const Sales: React.FC = () => {
           {(role === 'manager' || role === 'admin' || role === 'supervisor') && (
             <button
               onClick={() => exportSalesToExcel(data.salesmen, availableTeams, `Sales_Performance_${new Date().toISOString().split('T')[0]}.xlsx`)}
+              className="min-h-[44px] active:scale-95"
               style={{
-                padding: '6px 16px',
-                borderRadius: '8px',
+                minHeight: '44px',
+                padding: '8px 18px',
+                borderRadius: '10px',
                 border: 'none',
                 backgroundColor: '#10B981', // green for excel
                 color: '#fff',
                 fontSize: '13px',
                 fontWeight: 600,
                 cursor: 'pointer',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '8px'
+                gap: '8px',
+                boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)',
+                touchAction: 'manipulation'
               }}
               title="Export Salesmen Data to Excel"
             >
-              <Download size={16} /> Export to Excel
+              <Download size={18} /> Export to Excel
             </button>
           )}
           {(role === 'manager' || role === 'admin') && availableTeams.length > 0 && (
@@ -55,16 +59,23 @@ const Sales: React.FC = () => {
                 <button
                   key={t}
                   onClick={() => setSelectedTeam(t)}
+                  className={`filter-pill min-h-[44px] min-w-[44px] active:scale-95 ${selectedTeam === t ? 'active' : ''}`}
                   style={{
-                    padding: '4px 12px',
-                    borderRadius: '16px',
+                    minHeight: '44px',
+                    padding: '8px 16px',
+                    borderRadius: '22px',
                     border: '1px solid',
                     borderColor: selectedTeam === t ? 'var(--accent-primary)' : 'var(--border)',
-                    backgroundColor: selectedTeam === t ? 'var(--accent-primary)' : 'rgba(0,0,0,0.2)',
+                    backgroundColor: selectedTeam === t ? 'var(--accent-primary)' : 'rgba(0,0,0,0.3)',
                     color: selectedTeam === t ? '#fff' : 'var(--text-muted)',
-                    fontSize: '12px',
+                    fontSize: '13px',
+                    fontWeight: 500,
                     cursor: 'pointer',
-                    transition: 'all 0.2s'
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'all 0.15s ease-out',
+                    touchAction: 'manipulation'
                   }}
                 >
                   {t}
@@ -73,18 +84,22 @@ const Sales: React.FC = () => {
               {selectedTeam !== 'all' && (
                 <button
                   onClick={() => setSelectedTeam('all')}
+                  className="min-h-[44px] min-w-[44px] active:scale-95"
                   style={{
-                    padding: '4px 12px',
-                    borderRadius: '16px',
+                    minHeight: '44px',
+                    padding: '8px 16px',
+                    borderRadius: '22px',
                     border: 'none',
-                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    backgroundColor: 'rgba(239, 68, 68, 0.15)',
                     color: 'var(--accent-danger)',
-                    fontSize: '12px',
+                    fontSize: '13px',
+                    fontWeight: 500,
                     cursor: 'pointer',
                     marginLeft: '4px',
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '4px'
+                    gap: '4px',
+                    touchAction: 'manipulation'
                   }}
                 >
                   Clear
@@ -95,13 +110,8 @@ const Sales: React.FC = () => {
         </div>
       </div>
 
-      {/* Primary KPI row */}
-      <div style={{ 
-        display: 'grid', 
-        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
-        gap: '20px', 
-        marginBottom: '20px' 
-      }}>
+      {/* Primary KPI row: Responsive 2x2 on Mobile/Tablet, 4x1 on Desktop */}
+      <div className="kpi-grid">
         <Card title="STT Target" value={formatCurrency(data.target)} icon={<Target size={20} />} />
         <Card title={
           <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -113,13 +123,8 @@ const Sales: React.FC = () => {
         <Card title="Volume" value={`${data.mtdVolume.toLocaleString(undefined, { maximumFractionDigits: 1 })} CS`} icon={<Box size={20} />} />
       </div>
 
-      {/* Secondary KPI row */}
-      <div style={{ 
-        display: 'grid', 
-        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
-        gap: '20px', 
-        marginBottom: '32px' 
-      }}>
+      {/* Secondary KPI row: Responsive 2x2 on Mobile/Tablet, 4x1 on Desktop */}
+      <div className="kpi-grid">
         <Card title="GSR" value={formatCurrency(data.gsr)} subtitle="Good Stock Returns (Est.)" />
         <Card title={
           <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -131,22 +136,22 @@ const Sales: React.FC = () => {
         } value={formatCurrency(data.bsr)} subtitle="Bad Stock Returns (Est.)" />
         <Card title="Current CML" value={data.cml.toLocaleString()} icon={<Users size={20} />} subtitle="Customer Master List" />
         
-        <div className="glass-panel" style={{ padding: '20px', display: 'flex', flexDirection: 'column' }}>
-          <h4 style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: '14px', margin: 0, marginBottom: '16px' }}>Frequency</h4>
+        <div className="glass-panel interactive" style={{ padding: '16px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '108px' }}>
+          <h4 style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: '13px', margin: 0, marginBottom: '10px' }}>Frequency</h4>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', alignItems: 'center' }}>
-            <div style={{ background: 'var(--bg-panel)', padding: '8px 4px', borderRadius: '4px', textAlign: 'center' }}>
+            <div style={{ background: 'var(--bg-panel)', padding: '6px 4px', borderRadius: '6px', textAlign: 'center' }}>
               <div style={{ color: 'var(--text-muted)', fontSize: '10px', marginBottom: '2px' }}>F1</div>
               <div style={{ fontWeight: 600, fontSize: '13px' }}>{(data.frequency?.f1 || 0).toLocaleString()}</div>
             </div>
-            <div style={{ background: 'var(--bg-panel)', padding: '8px 4px', borderRadius: '4px', textAlign: 'center' }}>
+            <div style={{ background: 'var(--bg-panel)', padding: '6px 4px', borderRadius: '6px', textAlign: 'center' }}>
               <div style={{ color: 'var(--text-muted)', fontSize: '10px', marginBottom: '2px' }}>F2</div>
               <div style={{ fontWeight: 600, fontSize: '13px' }}>{(data.frequency?.f2 || 0).toLocaleString()}</div>
             </div>
-            <div style={{ background: 'var(--bg-panel)', padding: '8px 4px', borderRadius: '4px', textAlign: 'center' }}>
+            <div style={{ background: 'var(--bg-panel)', padding: '6px 4px', borderRadius: '6px', textAlign: 'center' }}>
               <div style={{ color: 'var(--text-muted)', fontSize: '10px', marginBottom: '2px' }}>F3</div>
               <div style={{ fontWeight: 600, fontSize: '13px' }}>{(data.frequency?.f3 || 0).toLocaleString()}</div>
             </div>
-            <div style={{ background: 'var(--bg-panel)', padding: '8px 4px', borderRadius: '4px', textAlign: 'center' }}>
+            <div style={{ background: 'var(--bg-panel)', padding: '6px 4px', borderRadius: '6px', textAlign: 'center' }}>
               <div style={{ color: 'var(--text-muted)', fontSize: '10px', marginBottom: '2px' }}>F4</div>
               <div style={{ fontWeight: 600, fontSize: '13px' }}>{(data.frequency?.f4 || 0).toLocaleString()}</div>
             </div>
@@ -154,14 +159,9 @@ const Sales: React.FC = () => {
         </div>
       </div>
 
-      {/* UBA Performance Section */}
+      {/* UBA Performance Section: Responsive 2x2 on Mobile/Tablet, 4x1 on Desktop */}
       <h3 style={{ marginBottom: '16px', fontSize: '18px', color: 'var(--text-main)' }}>UBA Performance</h3>
-      <div style={{ 
-        display: 'grid', 
-        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
-        gap: '20px', 
-        marginBottom: '32px' 
-      }}>
+      <div className="kpi-grid">
         <Card title="UBA Target" value={data.ubaTarget.toLocaleString()} />
         <Card title={
           <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

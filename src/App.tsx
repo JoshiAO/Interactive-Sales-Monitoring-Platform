@@ -26,6 +26,7 @@ import DeliverySchedulePage from './pages/logistics/DeliverySchedulePage';
 import DeliveriesPage from './pages/logistics/DeliveriesPage';
 import PicklistPage from './pages/logistics/PicklistPage';
 import DDRMSPage from './pages/logistics/DDRMSPage';
+import { GlobalLoginSplash } from './components/layout/GlobalLoginSplash';
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { currentUser, loading } = useAuth();
@@ -76,6 +77,7 @@ function AppRoutes() {
 function App() {
   return (
     <BrowserRouter>
+      <GlobalLoginSplash />
       <AuthProvider>
         <UIProvider>
           <AppRoutes />

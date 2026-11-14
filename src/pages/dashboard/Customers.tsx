@@ -218,32 +218,31 @@ const Customers: React.FC = () => {
           </div>
           {role !== 'salesman' && (
             <button 
-              className="btn btn-primary"
+              className="btn btn-primary min-h-[44px] active:scale-95"
               onClick={() => setIsSalesmanModalOpen(true)}
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 18px', minHeight: '44px', touchAction: 'manipulation' }}
             >
               <Search size={16} /> Filter by Salesman {selectedSalesmen.length > 0 ? `(${selectedSalesmen.length})` : ''}
             </button>
           )}
         </div>
         
-        <div className="filters-grid" style={{ width: '100%' }}>
+        <div className="filters-grid" style={{ width: '100%', gap: '12px' }}>
           {/* Search Code/Name */}
           <div className="search-bar" style={{ position: 'relative' }}>
-            <Search size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <Search size={18} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
             <input 
               type="text" 
               placeholder="Search code or name..." 
               value={search}
               onChange={e => { setSearch(e.target.value); setDisplayCount(20); }}
-              style={{ paddingLeft: '40px', width: '100%' }}
+              style={{ paddingLeft: '42px', width: '100%', minHeight: '44px' }}
             />
           </div>
 
           {/* Tags */}
           <select 
-            className="glass-panel" 
-            style={{ padding: '12px 16px', borderRadius: '8px', width: '100%' }}
+            style={{ padding: '10px 14px', borderRadius: '8px', width: '100%', minHeight: '44px' }}
             value={filterTag}
             onChange={e => { setFilterTag(e.target.value); setDisplayCount(20); }}
           >
@@ -261,8 +260,7 @@ const Customers: React.FC = () => {
               setSelectedBarangay('all'); 
               setDisplayCount(20); 
             }}
-            className="glass-panel" 
-            style={{ padding: '12px 16px', borderRadius: '8px', width: '100%' }}
+            style={{ padding: '10px 14px', borderRadius: '8px', width: '100%', minHeight: '44px' }}
           >
             <option value="all">All Provinces</option>
             {provinces.map(p => <option key={p} value={p}>{p}</option>)}
@@ -276,8 +274,7 @@ const Customers: React.FC = () => {
               setDisplayCount(20); 
             }}
             disabled={selectedProvince === 'all'}
-            className="glass-panel" 
-            style={{ padding: '12px 16px', borderRadius: '8px', opacity: selectedProvince === 'all' ? 0.5 : 1, cursor: selectedProvince === 'all' ? 'not-allowed' : 'pointer', width: '100%' }}
+            style={{ padding: '10px 14px', borderRadius: '8px', opacity: selectedProvince === 'all' ? 0.5 : 1, cursor: selectedProvince === 'all' ? 'not-allowed' : 'pointer', width: '100%', minHeight: '44px' }}
           >
             <option value="all">{selectedProvince === 'all' ? 'Select Province First' : 'All Cities'}</option>
             {cities.map(c => <option key={c} value={c}>{c}</option>)}
@@ -290,8 +287,7 @@ const Customers: React.FC = () => {
               setDisplayCount(20); 
             }}
             disabled={selectedCity === 'all'}
-            className="glass-panel" 
-            style={{ padding: '12px 16px', borderRadius: '8px', opacity: selectedCity === 'all' ? 0.5 : 1, cursor: selectedCity === 'all' ? 'not-allowed' : 'pointer', width: '100%' }}
+            style={{ padding: '10px 14px', borderRadius: '8px', opacity: selectedCity === 'all' ? 0.5 : 1, cursor: selectedCity === 'all' ? 'not-allowed' : 'pointer', width: '100%', minHeight: '44px' }}
           >
             <option value="all">{selectedCity === 'all' ? 'Select City First' : 'All Barangays'}</option>
             {barangays.map(b => <option key={b} value={b}>{b}</option>)}
@@ -307,7 +303,7 @@ const Customers: React.FC = () => {
               <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', paddingRight: '16px', borderRight: '1px solid rgba(255,255,255,0.05)', flexShrink: 0 }}>
                 {selectedTeam !== 'all' && (
                   <div style={{ position: 'absolute', top: '-26px', right: '16px', padding: '0 4px', zIndex: 10 }}>
-                    <button onClick={() => { setSelectedTeam('all'); setDisplayCount(20); }} style={{ color: 'var(--accent-danger)', background: 'rgba(239, 68, 68, 0.1)', border: 'none', borderRadius: '12px', padding: '2px 8px', fontSize: '10px', cursor: 'pointer' }}>Clear</button>
+                    <button onClick={() => { setSelectedTeam('all'); setDisplayCount(20); }} className="active:scale-95" style={{ color: 'var(--accent-danger)', background: 'rgba(239, 68, 68, 0.15)', border: 'none', borderRadius: '12px', padding: '4px 10px', fontSize: '11px', cursor: 'pointer', touchAction: 'manipulation' }}>Clear</button>
                   </div>
                 )}
                 <div style={{ display: 'flex', gap: '8px' }}>
@@ -315,16 +311,23 @@ const Customers: React.FC = () => {
                     <button
                       key={t}
                       onClick={() => { setSelectedTeam(selectedTeam === t ? 'all' : t); setDisplayCount(20); }}
+                      className={`filter-pill min-h-[44px] min-w-[44px] active:scale-95 ${selectedTeam === t ? 'active' : ''}`}
                       style={{
-                        padding: '4px 12px',
-                        borderRadius: '16px',
+                        minHeight: '44px',
+                        padding: '8px 16px',
+                        borderRadius: '22px',
                         border: '1px solid',
                         borderColor: selectedTeam === t ? 'var(--accent-primary)' : 'var(--border)',
-                        backgroundColor: selectedTeam === t ? 'var(--accent-primary)' : 'rgba(0,0,0,0.2)',
+                        backgroundColor: selectedTeam === t ? 'var(--accent-primary)' : 'rgba(0,0,0,0.3)',
                         color: selectedTeam === t ? '#fff' : 'var(--text-muted)',
-                        fontSize: '12px',
+                        fontSize: '13px',
+                        fontWeight: 500,
                         cursor: 'pointer',
-                        transition: 'all 0.2s'
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        transition: 'all 0.15s ease-out',
+                        touchAction: 'manipulation'
                       }}
                     >
                       {t}
@@ -339,7 +342,7 @@ const Customers: React.FC = () => {
             <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', paddingRight: '16px', borderRight: '1px solid rgba(255,255,255,0.05)', backgroundColor: 'rgba(255,255,255,0.01)', padding: '0 8px', borderRadius: '8px', flexShrink: 0 }}>
               {coverageDay !== 'all' && (
                 <div style={{ position: 'absolute', top: '-26px', right: '16px', padding: '0 4px', zIndex: 10 }}>
-                  <button onClick={() => { setCoverageDay('all'); setDisplayCount(20); }} style={{ color: 'var(--accent-danger)', background: 'rgba(239, 68, 68, 0.1)', border: 'none', borderRadius: '12px', padding: '2px 8px', fontSize: '10px', cursor: 'pointer' }}>Clear</button>
+                  <button onClick={() => { setCoverageDay('all'); setDisplayCount(20); }} className="active:scale-95" style={{ color: 'var(--accent-danger)', background: 'rgba(239, 68, 68, 0.15)', border: 'none', borderRadius: '12px', padding: '4px 10px', fontSize: '11px', cursor: 'pointer', touchAction: 'manipulation' }}>Clear</button>
                 </div>
               )}
               <div style={{ display: 'flex', gap: '8px' }}>
@@ -347,16 +350,23 @@ const Customers: React.FC = () => {
                   <button
                     key={d}
                     onClick={() => { setCoverageDay(coverageDay === d ? 'all' : d); setDisplayCount(20); }}
+                    className={`filter-pill min-h-[44px] min-w-[44px] active:scale-95 ${coverageDay === d ? 'active' : ''}`}
                     style={{
-                      padding: '4px 12px',
-                      borderRadius: '16px',
+                      minHeight: '44px',
+                      padding: '8px 16px',
+                      borderRadius: '22px',
                       border: '1px solid',
                       borderColor: coverageDay === d ? 'var(--accent-primary)' : 'var(--border)',
-                      backgroundColor: coverageDay === d ? 'var(--accent-primary)' : 'rgba(0,0,0,0.2)',
+                      backgroundColor: coverageDay === d ? 'var(--accent-primary)' : 'rgba(0,0,0,0.3)',
                       color: coverageDay === d ? '#fff' : 'var(--text-muted)',
-                      fontSize: '12px',
+                      fontSize: '13px',
+                      fontWeight: 500,
                       cursor: 'pointer',
-                      transition: 'all 0.2s'
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transition: 'all 0.15s ease-out',
+                      touchAction: 'manipulation'
                     }}
                   >
                     {d}
@@ -370,7 +380,7 @@ const Customers: React.FC = () => {
             <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', backgroundColor: 'rgba(255,255,255,0.02)', padding: '0 8px', borderRadius: '8px', flexShrink: 0 }}>
               {wklyCoverage !== 'all' && (
                 <div style={{ position: 'absolute', top: '-26px', right: '16px', padding: '0 4px', zIndex: 10 }}>
-                  <button onClick={() => { setWklyCoverage('all'); setDisplayCount(20); }} style={{ color: 'var(--accent-danger)', background: 'rgba(239, 68, 68, 0.1)', border: 'none', borderRadius: '12px', padding: '2px 8px', fontSize: '10px', cursor: 'pointer' }}>Clear</button>
+                  <button onClick={() => { setWklyCoverage('all'); setDisplayCount(20); }} className="active:scale-95" style={{ color: 'var(--accent-danger)', background: 'rgba(239, 68, 68, 0.15)', border: 'none', borderRadius: '12px', padding: '4px 10px', fontSize: '11px', cursor: 'pointer', touchAction: 'manipulation' }}>Clear</button>
                 </div>
               )}
               <div style={{ display: 'flex', gap: '8px' }}>
@@ -378,16 +388,23 @@ const Customers: React.FC = () => {
                   <button
                     key={w}
                     onClick={() => { setWklyCoverage(wklyCoverage === w ? 'all' : w); setDisplayCount(20); }}
+                    className={`filter-pill min-h-[44px] min-w-[44px] active:scale-95 ${wklyCoverage === w ? 'active' : ''}`}
                     style={{
-                      padding: '4px 12px',
-                      borderRadius: '16px',
+                      minHeight: '44px',
+                      padding: '8px 16px',
+                      borderRadius: '22px',
                       border: '1px solid',
                       borderColor: wklyCoverage === w ? 'var(--accent-primary)' : 'var(--border)',
-                      backgroundColor: wklyCoverage === w ? 'var(--accent-primary)' : 'rgba(0,0,0,0.2)',
+                      backgroundColor: wklyCoverage === w ? 'var(--accent-primary)' : 'rgba(0,0,0,0.3)',
                       color: wklyCoverage === w ? '#fff' : 'var(--text-muted)',
-                      fontSize: '12px',
+                      fontSize: '13px',
+                      fontWeight: 500,
                       cursor: 'pointer',
-                      transition: 'all 0.2s'
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transition: 'all 0.15s ease-out',
+                      touchAction: 'manipulation'
                     }}
                   >
                     {w}

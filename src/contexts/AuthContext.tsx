@@ -52,6 +52,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setLoading(true);
       setCurrentUser(user);
       if (user) {
         try {
@@ -132,7 +133,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     <AuthContext.Provider value={{ currentUser, role, companyCode, name, photoURL, salesmanId, salesmanType, branch, team, loading, selectedMonth, setSelectedMonth }}>
-      {!loading && children}
+      {children}
     </AuthContext.Provider>
   );
 };
