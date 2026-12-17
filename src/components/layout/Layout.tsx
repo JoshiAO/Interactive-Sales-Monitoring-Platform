@@ -84,7 +84,7 @@ const Layout: React.FC = () => {
         )}
         {canAccess('npd', role!, true) && (
           <NavLink onClick={() => setIsMobileMenuOpen(false)} to="/npd" className="btn" style={({ isActive }) => ({ justifyContent: 'flex-start', backgroundColor: isActive ? 'var(--bg-panel-hover)' : 'transparent', color: isActive ? 'var(--accent-primary)' : 'var(--text-main)' })}>
-            <Package size={18} /> NPD & Promo
+            <Package size={18} /> Trade Marketing
           </NavLink>
         )}
         {canAccess('ageing', role!, true) && (

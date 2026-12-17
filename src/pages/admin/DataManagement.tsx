@@ -6,11 +6,24 @@ import { db } from '../../firebase/config';
 import { Modal } from '../../components/ui/Modal';
 import IncentiveProgramMaker from './IncentiveProgramMaker';
 import { UISettingsTab } from './UISettingsTab';
+import {
+  normalizeTmoType,
+  extractParentSku,
+  parseSsrWorksheet,
+  computeSsrValuation,
+  isMonthOlderThan,
+  type SsrUploadTag,
+  type SsrCompactTuple,
+  type SsrMonthlySkuTuple,
+  type SsrDailyTrendTuple,
+  type SimplePriceEntry,
+  type TmoPillarType
+} from '../../utils/tmoParsers';
 
 const TABS = ['Transactional Data', 'Inventory Related', 'Targets', 'References', 'Incentives Program', 'System Settings', 'UI Settings'];
 
 const uploadGroups: Record<string, string[]> = {
-  'Transactional Data': ['Net Invoiced', 'CML (Customer Master List)'],
+  'Transactional Data': ['Net Invoiced', 'CML (Customer Master List)', 'Stock Status Report (SSR)'],
   'Inventory Related': ['Ageing Report', 'Warehouse B.O.', 'Van B.O.'],
   'Targets': ['STT & UBA Target', 'VD30 Target'],
   'References': [
@@ -57,7 +70,7 @@ const parseExcelWithSmartHeaders = (worksheet: XLSX.WorkSheet) => {
   return parsed;
 };
 
-const DATE_PICKER_CATEGORIES = ['Net Invoiced', 'Ageing Report', 'Warehouse B.O.', 'Van B.O.'];
+const DATE_PICKER_CATEGORIES = ['Net Invoiced', 'Stock Status Report (SSR)', 'Ageing Report', 'Warehouse B.O.', 'Van B.O.'];
 
 const DataManagement: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -69,6 +82,7 @@ const DataManagement: React.FC = () => {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
   const [cobDate, setCobDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [ssrTag, setSsrTag] = useState<SsrUploadTag>('Daily');
   const [systemAnnouncement, setSystemAnnouncement] = useState('');
   const [systemAnnouncementLink, setSystemAnnouncementLink] = useState('');
   const [savingAnnouncement, setSavingAnnouncement] = useState(false);
@@ -100,7 +114,7 @@ const DataManagement: React.FC = () => {
     try {
       const [
         metricsSnap, sttSnap, vd30TargetSnap, teamSnap, refVd30Snap, custSnap,
-        achievementsSnap, commitmentsSnap, historicalMedalsSnap, npdSnap
+        achievementsSnap, commitmentsSnap, historicalMedalsSnap, npdSnap, tmoSummarySnap
       ] = await Promise.all([
         getDoc(doc(db, 'dashboard_metrics', 'all')),
         getDoc(doc(db, 'salesman_targets', 'all')),
@@ -111,7 +125,8 @@ const DataManagement: React.FC = () => {
         getDoc(doc(db, 'achievements', snapshotMonth)),
         getDoc(doc(db, 'weekly_commitments', snapshotMonth)),
         getDoc(doc(db, 'historical_medals', snapshotMonth)),
-        getDocs(collection(db, 'npd_promopack_metrics'))
+        getDocs(collection(db, 'npd_promopack_metrics')),
+        getDoc(doc(db, 'tmo_summary', 'current'))
       ]);
 
       setProgress({ step: 'Compressing snapshot...', current: 50, total: 100 });
@@ -125,7 +140,8 @@ const DataManagement: React.FC = () => {
         reference_vd30: refVd30Snap.exists() ? refVd30Snap.data() : {},
         achievements: achievementsSnap.exists() ? achievementsSnap.data() : {},
         weekly_commitments: commitmentsSnap.exists() ? commitmentsSnap.data() : {},
-        historical_medals: historicalMedalsSnap.exists() ? historicalMedalsSnap.data() : {}
+        historical_medals: historicalMedalsSnap.exists() ? historicalMedalsSnap.data() : {},
+        tmo_summary: tmoSummarySnap.exists() ? tmoSummarySnap.data() : {}
       };
 
       const customersDocData: Record<string, string> = {};
@@ -258,6 +274,225 @@ const DataManagement: React.FC = () => {
           const worksheet = workbook.Sheets[firstSheetName];
 
           setProgress({ step: 'Parsing Excel file...', current: 0, total: 100 });
+
+          // === STOCK STATUS REPORT (SSR) UPLOAD (Custom 2-row merged header parser) ===
+          if (category === 'Stock Status Report (SSR)') {
+            const ssrRows = parseSsrWorksheet(worksheet);
+            if (ssrRows.length === 0) {
+              throw new Error('No valid SSR rows detected. Check that Branch Name and Product Code columns are present.');
+            }
+
+            setProgress({ step: 'Loading masterlist, TMO tags & pricelist...', current: 25, total: 100 });
+            const [masterSnap, tmoSnap, priceSnap] = await Promise.all([
+              getDoc(doc(db, 'reference_masterlist', 'all')),
+              getDocs(collection(db, 'npd_promopack_items')),
+              getDocs(collection(db, 'reference_pricelist'))
+            ]);
+
+            const masterCodes = new Set<string>();
+            if (masterSnap.exists() && masterSnap.data().data) {
+              try {
+                const parsedM = JSON.parse(masterSnap.data().data);
+                Object.keys(parsedM).forEach(k => masterCodes.add(String(k).trim()));
+              } catch { /* ignore */ }
+            }
+
+            const tmoMeta: Record<string, { type: TmoPillarType; parent_sku: string }> = {};
+            tmoSnap.forEach(d => {
+              const r = d.data();
+              const pCode = String(r.product_code || r['Product Code'] || d.id).trim();
+              if (pCode) {
+                tmoMeta[pCode] = {
+                  type: normalizeTmoType(r.type || r['Type']),
+                  parent_sku: extractParentSku(r)
+                };
+              }
+            });
+
+            const priceMap: Record<string, SimplePriceEntry> = {};
+            priceSnap.forEach(d => {
+              const pData = d.data();
+              if (pData.rows) {
+                try {
+                  const chunk = JSON.parse(pData.rows);
+                  chunk.forEach((r: any) => {
+                    const code = String(r.product_code || r['Product Code'] || '').trim();
+                    if (code) {
+                      priceMap[code] = {
+                        case_price: parseFloat(r.Case ?? r.case_price ?? 0) || 0,
+                        subcase_price: parseFloat(r.Subcase ?? r.subcase_price ?? 0) || 0,
+                        piece_price: parseFloat(r.Piece ?? r.piece_price ?? 0) || 0
+                      };
+                    }
+                  });
+                } catch { /* ignore */ }
+              }
+            });
+
+            setProgress({ step: 'Compressing SSR inventory...', current: 55, total: 100 });
+            const compactTuples: SsrCompactTuple[] = [];
+            const monthlySkuMap: Record<string, SsrMonthlySkuTuple> = {};
+
+            // Daily trend accumulators:
+            // [totalCs, totalVal, kneCs, kneVal, keaCs, keaVal, promoCs, promoVal, npdCs, npdVal, tdCs, tdVal, priceOffCs, priceOffVal]
+            let totalCs = 0, totalVal = 0;
+            let kneCs = 0, kneVal = 0;
+            let keaCs = 0, keaVal = 0;
+            let promoCs = 0, promoVal = 0;
+            let npdCs = 0, npdVal = 0;
+            let tdCs = 0, tdVal = 0;
+            let poCs = 0, poVal = 0;
+
+            const inStockTmoKeys = new Set<string>();
+
+            ssrRows.forEach(row => {
+              const meta = tmoMeta[row.product_code];
+              const valuation = computeSsrValuation(row, priceMap, meta?.parent_sku);
+              const needsDescFallback = !masterCodes.has(row.product_code) && !meta;
+
+              const tuple: SsrCompactTuple = needsDescFallback && row.product_description
+                ? [
+                    row.branch, row.product_code,
+                    row.on_hand_cs, row.on_hand_scs, row.on_hand_pc,
+                    row.alloc_cs, row.alloc_scs, row.alloc_pc,
+                    Math.round(row.total_inv_amount * 100) / 100,
+                    row.product_description
+                  ]
+                : [
+                    row.branch, row.product_code,
+                    row.on_hand_cs, row.on_hand_scs, row.on_hand_pc,
+                    row.alloc_cs, row.alloc_scs, row.alloc_pc,
+                    Math.round(row.total_inv_amount * 100) / 100
+                  ];
+              compactTuples.push(tuple);
+
+              const skuKey = `${row.branch}:${row.product_code}`;
+              monthlySkuMap[skuKey] = [
+                row.on_hand_cs,
+                row.on_hand_pc,
+                row.alloc_cs,
+                row.alloc_pc,
+                Math.round(valuation.totalValue * 100) / 100
+              ];
+
+              const rowTotalCs = row.on_hand_cs + row.alloc_cs;
+              totalCs += rowTotalCs;
+              totalVal += valuation.totalValue;
+
+              if (row.branch === 'KNE') {
+                kneCs += rowTotalCs;
+                kneVal += valuation.totalValue;
+              } else if (row.branch === 'KEA') {
+                keaCs += rowTotalCs;
+                keaVal += valuation.totalValue;
+              }
+
+              if (meta) {
+                if (meta.type === 'PROMOPACK') { promoCs += rowTotalCs; promoVal += valuation.totalValue; }
+                else if (meta.type === 'NPD') { npdCs += rowTotalCs; npdVal += valuation.totalValue; }
+                else if (meta.type === 'TRADEDEALS') { tdCs += rowTotalCs; tdVal += valuation.totalValue; }
+                else if (meta.type === 'PRICEOFF') { poCs += rowTotalCs; poVal += valuation.totalValue; }
+
+                if (row.on_hand_cs > 0 || row.on_hand_scs > 0 || row.on_hand_pc > 0) {
+                  inStockTmoKeys.add(skuKey);
+                }
+              }
+            });
+
+            // 1. Overwrite live single-doc ssr_current/all (~35 KB)
+            setProgress({ step: 'Saving live SSR & monthly summary...', current: 75, total: 100 });
+            await setDoc(doc(db, 'ssr_current', 'all'), {
+              date: cobDate,
+              tag: ssrTag,
+              row_count: compactTuples.length,
+              rows: JSON.stringify(compactTuples),
+              updated_at: Date.now()
+            });
+
+            // 2. Update consolidated ssr_monthly/{YYYY-MM} doc (~40 KB)
+            const monthKey = cobDate.substring(0, 7);
+            const monthlyRef = doc(db, 'ssr_monthly', monthKey);
+            const existingMonthlySnap = await getDoc(monthlyRef);
+            const existingMonthly = existingMonthlySnap.exists() ? existingMonthlySnap.data() : {};
+
+            const dailyMap: Record<string, SsrDailyTrendTuple> = { ...(existingMonthly.daily || {}) };
+            dailyMap[cobDate] = [
+              Math.round(totalCs * 100) / 100, Math.round(totalVal * 100) / 100,
+              Math.round(kneCs * 100) / 100, Math.round(kneVal * 100) / 100,
+              Math.round(keaCs * 100) / 100, Math.round(keaVal * 100) / 100,
+              Math.round(promoCs * 100) / 100, Math.round(promoVal * 100) / 100,
+              Math.round(npdCs * 100) / 100, Math.round(npdVal * 100) / 100,
+              Math.round(tdCs * 100) / 100, Math.round(tdVal * 100) / 100,
+              Math.round(poCs * 100) / 100, Math.round(poVal * 100) / 100
+            ];
+
+            // Update TMO stock availability counters (only increment once per unique upload date)
+            const availDays: string[] = Array.isArray(existingMonthly.avail_days) ? [...existingMonthly.avail_days] : [];
+            let availHits: Record<string, number> = {};
+            if (existingMonthly.avail_hits) {
+              try { availHits = JSON.parse(existingMonthly.avail_hits); } catch { availHits = {}; }
+            }
+            if (!availDays.includes(cobDate)) {
+              availDays.push(cobDate);
+              availDays.sort();
+              inStockTmoKeys.forEach(k => {
+                availHits[k] = (availHits[k] || 0) + 1;
+              });
+            }
+
+            const monthlyPayload: Record<string, any> = {
+              month: monthKey,
+              daily: dailyMap,
+              avail_days: availDays,
+              avail_hits: JSON.stringify(availHits),
+              pruned: false,
+              updated_at: Date.now()
+            };
+
+            if (ssrTag === 'BOM') {
+              monthlyPayload.bom_date = cobDate;
+              monthlyPayload.bom = JSON.stringify(monthlySkuMap);
+            } else if (ssrTag === 'EOM') {
+              monthlyPayload.eom_date = cobDate;
+              monthlyPayload.eom = JSON.stringify(monthlySkuMap);
+            }
+
+            await setDoc(monthlyRef, monthlyPayload, { merge: true });
+
+            // 3. Auto-prune per-SKU BOM/EOM/availability maps older than 3 months (keep ~3.5 KB daily curve only)
+            setProgress({ step: 'Enforcing 3-month storage retention...', current: 90, total: 100 });
+            try {
+              const allMonthlySnap = await getDocs(collection(db, 'ssr_monthly'));
+              const pruneBatch = writeBatch(db);
+              let pruneCount = 0;
+              allMonthlySnap.forEach(d => {
+                const mData = d.data();
+                if (!mData.pruned && isMonthOlderThan(d.id, monthKey, 3)) {
+                  pruneBatch.set(d.ref, {
+                    bom: '',
+                    eom: '',
+                    avail_hits: '',
+                    pruned: true
+                  }, { merge: true });
+                  pruneCount++;
+                }
+              });
+              if (pruneCount > 0) await pruneBatch.commit();
+            } catch (pruneErr) {
+              console.error('SSR retention prune warning:', pruneErr);
+            }
+
+            await setDoc(doc(db, 'settings', 'global'), {
+              lastSsrUpload: Date.now(),
+              ssrDate: cobDate,
+              ssrLastTag: ssrTag
+            }, { merge: true });
+
+            setProgress({ step: 'Completed!', current: 100, total: 100 });
+            resolve();
+            return;
+          }
+
           const json = parseExcelWithSmartHeaders(worksheet);
 
           if (json.length === 0) {
@@ -1001,75 +1236,258 @@ const DataManagement: React.FC = () => {
               console.error("Error calculating daily achievements:", err);
             }
 
-            // --- NPD & PROMO PACK AGGREGATION ---
-            setProgress({ step: 'Aggregating NPD & Promo Pack Metrics...', current: 95, total: 100 });
+            // --- TRADE MARKETING (NPD, PROMO PACK & TRADE DEALS) AGGREGATION ---
+            setProgress({ step: 'Aggregating Trade Marketing Metrics...', current: 95, total: 100 });
             try {
-              const npdItemsSnap = await getDocs(collection(db, 'npd_promopack_items'));
-              const npdItemMap: Record<string, { product_description: string; type: string; category: string }> = {};
+              const [npdItemsSnap, priceSnapTmo, usersSnapNpd] = await Promise.all([
+                getDocs(collection(db, 'npd_promopack_items')),
+                getDocs(collection(db, 'reference_pricelist')),
+                getDocs(collection(db, 'users'))
+              ]);
+
+              const tmoPriceMap: Record<string, SimplePriceEntry> = {};
+              priceSnapTmo.forEach(d => {
+                const pData = d.data();
+                if (pData.rows) {
+                  try {
+                    const chunk = JSON.parse(pData.rows);
+                    chunk.forEach((r: any) => {
+                      const code = String(r.product_code || r['Product Code'] || '').trim();
+                      if (code) {
+                        tmoPriceMap[code] = {
+                          case_price: parseFloat(r.Case ?? r.case_price ?? 0) || 0,
+                          subcase_price: parseFloat(r.Subcase ?? r.subcase_price ?? 0) || 0,
+                          piece_price: parseFloat(r.Piece ?? r.piece_price ?? 0) || 0
+                        };
+                      }
+                    });
+                  } catch { /* ignore */ }
+                }
+              });
+
+              const npdItemMap: Record<string, { product_description: string; type: TmoPillarType; category: string; parent_sku: string }> = {};
               npdItemsSnap.forEach(d => {
                 const r = d.data();
-                const pCode = r.product_code || r['Product Code'] || d.id;
+                const pCode = String(r.product_code || r['Product Code'] || d.id).trim();
                 if (pCode) {
-                  npdItemMap[String(pCode)] = {
-                    product_description: r.product_description || r['Product Description'] || r.description || r['product description'] || '',
-                    type: r.type || r['Type'] || 'NPD',
-                    category: r.category || r['Category'] || ''
+                  npdItemMap[pCode] = {
+                    product_description: String(r.product_description || r['Product Description'] || r.description || r['product description'] || '').trim(),
+                    type: normalizeTmoType(r.type || r['Type'] || 'NPD'),
+                    category: String(r.category || r['Category'] || '').trim(),
+                    parent_sku: extractParentSku(r)
                   };
                 }
               });
 
               if (Object.keys(npdItemMap).length > 0) {
-                // Fetch user names for salesman
-                const usersSnapNpd = await getDocs(collection(db, 'users'));
                 const userNamesNpd: Record<string, string> = {};
                 usersSnapNpd.forEach(d => {
                   const u = d.data();
                   if (u.salesmanId && u.name) userNamesNpd[String(u.salesmanId)] = u.name;
                 });
 
-                // Aggregate NPD/Promo per product
-                const npdMetrics: Record<string, { stt: number; volume: number; customersMap: Record<string, number>; salesmen: Record<string, { name: string; stt: number; volume: number; customersMap: Record<string, { name: string; stt: number }> }> }> = {};
+                interface CustAccum { name: string; channel: string; stt: number; volume: number; gsr: number; bsr: number; }
+                interface SmAccum { name: string; team: string; branch: string; stt: number; volume: number; gsr: number; bsr: number; customersMap: Record<string, CustAccum>; }
+                interface BranchAccum { stt: number; volume: number; gsr: number; bsr: number; customers: Record<string, { stt: number; vol: number }>; }
+                interface BucketAccum { stt: number; volume: number; gsr: number; bsr: number; customers: Record<string, { stt: number; vol: number }>; }
+                interface ProdAccum {
+                  stt: number; volume: number; gsr: number; bsr: number; is_free_goods: boolean;
+                  customersMap: Record<string, { stt: number; vol: number }>;
+                  branches: Record<string, BranchAccum>;
+                  weekly: Record<string, BucketAccum>;
+                  channels: Record<string, BucketAccum>;
+                  salesmen: Record<string, SmAccum>;
+                }
 
-                // Pre-populate all items so they appear even with 0 sales
+                const npdMetrics: Record<string, ProdAccum> = {};
                 Object.keys(npdItemMap).forEach(prodCode => {
-                  npdMetrics[prodCode] = { stt: 0, volume: 0, customersMap: {}, salesmen: {} };
+                  npdMetrics[prodCode] = {
+                    stt: 0, volume: 0, gsr: 0, bsr: 0,
+                    is_free_goods: npdItemMap[prodCode].type === 'TRADEDEALS' && Boolean(npdItemMap[prodCode].parent_sku),
+                    customersMap: {}, branches: {}, weekly: {}, channels: {}, salesmen: {}
+                  };
                 });
 
-                json.forEach((row: any) => {
-                  const prodCode = String(row['Product Code'] || '');
-                  if (!npdItemMap[prodCode]) return;
-                  const netValue = parseFloat(row['Net Value']) || 0;
-                  const volume = parseFloat(row['Volume']) || 0;
-                  const custNum = row['Sold To Customer number'] ? String(row['Sold To Customer number']).replace(/[^a-zA-Z0-9_]/g, '') : '';
-                  const custName = row['Sold-to Customer Name'] || row['Sold To Customer Name'] || custNum;
-                  const salesmanCode = String(row['Employee Code'] || '');
-                  const salesmanName = row['Employee Name'] || userNamesNpd[salesmanCode] || salesmanCode;
+                // Deduplicated pillar-level rollup accumulators for tmo_summary/current
+                type PillarKey = TmoPillarType | 'ALL';
+                const makeRollupBucket = () => ({ stt: 0, volume: 0, gsr: 0, bsr: 0, custs: {} as Record<string, { stt: number; vol: number }> });
+                const makePillarRollup = () => ({
+                  overall: makeRollupBucket(),
+                  byBranch: {} as Record<string, ReturnType<typeof makeRollupBucket>>,
+                  byTeam: {} as Record<string, ReturnType<typeof makeRollupBucket> & { branch: string }>,
+                  bySalesman: {} as Record<string, ReturnType<typeof makeRollupBucket> & { name: string; team: string; branch: string }>,
+                  byWeek: {} as Record<string, ReturnType<typeof makeRollupBucket>>,
+                  byChannel: {} as Record<string, ReturnType<typeof makeRollupBucket>>,
+                  byCategory: {} as Record<string, ReturnType<typeof makeRollupBucket>>
+                });
 
-                  if (!npdMetrics[prodCode]) npdMetrics[prodCode] = { stt: 0, volume: 0, customersMap: {}, salesmen: {} };
-                  npdMetrics[prodCode].stt += netValue;
-                  npdMetrics[prodCode].volume += volume;
+                const pillarRollups: Record<PillarKey, ReturnType<typeof makePillarRollup>> = {
+                  PROMOPACK: makePillarRollup(),
+                  NPD: makePillarRollup(),
+                  TRADEDEALS: makePillarRollup(),
+                  PRICEOFF: makePillarRollup(),
+                  ALL: makePillarRollup()
+                };
+
+                const addToBucket = (b: ReturnType<typeof makeRollupBucket>, stt: number, vol: number, gsr: number, bsr: number, custId: string) => {
+                  b.stt += stt;
+                  b.volume += vol;
+                  b.gsr += gsr;
+                  b.bsr += bsr;
+                  if (custId) {
+                    if (!b.custs[custId]) b.custs[custId] = { stt: 0, vol: 0 };
+                    b.custs[custId].stt += stt;
+                    b.custs[custId].vol += vol;
+                  }
+                };
+
+                json.forEach((row: any) => {
+                  const prodCode = String(row['Product Code'] || row['Item Code'] || '').trim();
+                  const info = npdItemMap[prodCode];
+                  if (!info) return;
+
+                  const rawNetValue = parseFloat(row['Net Value'] || row['Net_Value'] || row['NET VALUE'] || 0) || 0;
+                  const volume = parseFloat(row['Volume'] || row['VOLUME'] || 0) || 0;
+                  const gsr = parseFloat(row['Good Stock Returns'] || row['GSR'] || 0) || 0;
+                  const bsr = parseFloat(row['Bad Stock Returns'] || row['BSR'] || 0) || 0;
+                  const custNum = row['Sold To Customer number'] || row['Sold-to Customer Number'] || row['Customer Code']
+                    ? String(row['Sold To Customer number'] || row['Sold-to Customer Number'] || row['Customer Code']).replace(/[^a-zA-Z0-9_]/g, '')
+                    : '';
+                  const custName = String(row['Sold-to Customer Name'] || row['Sold To Customer Name'] || row['Customer Name'] || custNum).trim();
+                  const salesmanCode = String(row['Employee Code'] || row['Employee_Code'] || row['Salesman Code'] || '').trim();
+                  const salesmanName = String(row['Employee Name'] || userNamesNpd[salesmanCode] || salesmanCode).trim();
+                  const branchRaw = String(row['Branch Name'] || row['Branch'] || '').trim().toUpperCase();
+                  const branch = branchRaw || (salesmanCode.length >= 3 ? salesmanCode.substring(0, 3).toUpperCase() : 'UNKNOWN');
+                  const teamName = String(teamRef[salesmanCode]?.team || 'Unassigned').trim();
+                  const week = String(row['Week'] || '').trim() || 'Unknown';
+                  const classificationRaw = String(row['Channel_Classification'] || row['Channel Classification'] || row['Channel'] || 'Uncategorized').trim();
+                  const channel = channelMap[classificationRaw.toLowerCase()] || classificationRaw;
+                  const category = info.category || String(row['Category'] || 'Uncategorized').trim();
+
+                  // Trade Deals valuation: if parent_sku is provided or Net Value is 0, compute Volume * Pricelist Case Price
+                  let effectiveValue = rawNetValue;
+                  let usedFreeGoodsCalc = false;
+                  if (info.type === 'TRADEDEALS' && (info.parent_sku || rawNetValue === 0)) {
+                    const priceEntry = (info.parent_sku ? tmoPriceMap[info.parent_sku] : undefined) || tmoPriceMap[prodCode];
+                    const csPrice = priceEntry?.case_price || 0;
+                    effectiveValue = volume * csPrice;
+                    usedFreeGoodsCalc = true;
+                  }
+
+                  const prodAcc = npdMetrics[prodCode];
+                  if (usedFreeGoodsCalc) prodAcc.is_free_goods = true;
+                  prodAcc.stt += effectiveValue;
+                  prodAcc.volume += volume;
+                  prodAcc.gsr += gsr;
+                  prodAcc.bsr += bsr;
 
                   if (custNum) {
-                    npdMetrics[prodCode].customersMap[custNum] = (npdMetrics[prodCode].customersMap[custNum] || 0) + netValue;
+                    if (!prodAcc.customersMap[custNum]) prodAcc.customersMap[custNum] = { stt: 0, vol: 0 };
+                    prodAcc.customersMap[custNum].stt += effectiveValue;
+                    prodAcc.customersMap[custNum].vol += volume;
+                  }
+
+                  // Per-product Branch / Week / Channel rollups
+                  if (!prodAcc.branches[branch]) prodAcc.branches[branch] = { stt: 0, volume: 0, gsr: 0, bsr: 0, customers: {} };
+                  prodAcc.branches[branch].stt += effectiveValue;
+                  prodAcc.branches[branch].volume += volume;
+                  prodAcc.branches[branch].gsr += gsr;
+                  prodAcc.branches[branch].bsr += bsr;
+                  if (custNum) {
+                    if (!prodAcc.branches[branch].customers[custNum]) prodAcc.branches[branch].customers[custNum] = { stt: 0, vol: 0 };
+                    prodAcc.branches[branch].customers[custNum].stt += effectiveValue;
+                    prodAcc.branches[branch].customers[custNum].vol += volume;
+                  }
+
+                  if (!prodAcc.weekly[week]) prodAcc.weekly[week] = { stt: 0, volume: 0, gsr: 0, bsr: 0, customers: {} };
+                  prodAcc.weekly[week].stt += effectiveValue;
+                  prodAcc.weekly[week].volume += volume;
+                  if (custNum) {
+                    if (!prodAcc.weekly[week].customers[custNum]) prodAcc.weekly[week].customers[custNum] = { stt: 0, vol: 0 };
+                    prodAcc.weekly[week].customers[custNum].stt += effectiveValue;
+                    prodAcc.weekly[week].customers[custNum].vol += volume;
+                  }
+
+                  if (!prodAcc.channels[channel]) prodAcc.channels[channel] = { stt: 0, volume: 0, gsr: 0, bsr: 0, customers: {} };
+                  prodAcc.channels[channel].stt += effectiveValue;
+                  prodAcc.channels[channel].volume += volume;
+                  prodAcc.channels[channel].gsr += gsr;
+                  prodAcc.channels[channel].bsr += bsr;
+                  if (custNum) {
+                    if (!prodAcc.channels[channel].customers[custNum]) prodAcc.channels[channel].customers[custNum] = { stt: 0, vol: 0 };
+                    prodAcc.channels[channel].customers[custNum].stt += effectiveValue;
+                    prodAcc.channels[channel].customers[custNum].vol += volume;
                   }
 
                   if (salesmanCode) {
-                    if (!npdMetrics[prodCode].salesmen[salesmanCode]) {
-                      npdMetrics[prodCode].salesmen[salesmanCode] = { name: salesmanName, stt: 0, volume: 0, customersMap: {} };
+                    if (!prodAcc.salesmen[salesmanCode]) {
+                      prodAcc.salesmen[salesmanCode] = { name: salesmanName, team: teamName, branch, stt: 0, volume: 0, gsr: 0, bsr: 0, customersMap: {} };
                     }
-                    npdMetrics[prodCode].salesmen[salesmanCode].stt += netValue;
-                    npdMetrics[prodCode].salesmen[salesmanCode].volume += volume;
+                    const smAcc = prodAcc.salesmen[salesmanCode];
+                    smAcc.stt += effectiveValue;
+                    smAcc.volume += volume;
+                    smAcc.gsr += gsr;
+                    smAcc.bsr += bsr;
 
-                    if (custNum && netValue !== 0) {
-                      if (!npdMetrics[prodCode].salesmen[salesmanCode].customersMap[custNum]) {
-                        npdMetrics[prodCode].salesmen[salesmanCode].customersMap[custNum] = { name: custName, stt: 0 };
+                    if (custNum && (effectiveValue !== 0 || volume !== 0 || gsr !== 0 || bsr !== 0)) {
+                      if (!smAcc.customersMap[custNum]) {
+                        smAcc.customersMap[custNum] = { name: custName, channel, stt: 0, volume: 0, gsr: 0, bsr: 0 };
                       }
-                      npdMetrics[prodCode].salesmen[salesmanCode].customersMap[custNum].stt += netValue;
+                      smAcc.customersMap[custNum].stt += effectiveValue;
+                      smAcc.customersMap[custNum].volume += volume;
+                      smAcc.customersMap[custNum].gsr += gsr;
+                      smAcc.customersMap[custNum].bsr += bsr;
                     }
                   }
+
+                  // Accumulate into deduplicated pillar rollups (specific pillar + ALL)
+                  ([info.type, 'ALL'] as PillarKey[]).forEach(pk => {
+                    const pr = pillarRollups[pk];
+                    addToBucket(pr.overall, effectiveValue, volume, gsr, bsr, custNum);
+
+                    if (!pr.byBranch[branch]) pr.byBranch[branch] = makeRollupBucket();
+                    addToBucket(pr.byBranch[branch], effectiveValue, volume, gsr, bsr, custNum);
+
+                    if (!pr.byTeam[teamName]) pr.byTeam[teamName] = { ...makeRollupBucket(), branch };
+                    addToBucket(pr.byTeam[teamName], effectiveValue, volume, gsr, bsr, custNum);
+
+                    if (salesmanCode) {
+                      if (!pr.bySalesman[salesmanCode]) {
+                        pr.bySalesman[salesmanCode] = { ...makeRollupBucket(), name: salesmanName, team: teamName, branch };
+                      }
+                      addToBucket(pr.bySalesman[salesmanCode], effectiveValue, volume, gsr, bsr, custNum);
+                    }
+
+                    if (!pr.byWeek[week]) pr.byWeek[week] = makeRollupBucket();
+                    addToBucket(pr.byWeek[week], effectiveValue, volume, gsr, bsr, custNum);
+
+                    if (!pr.byChannel[channel]) pr.byChannel[channel] = makeRollupBucket();
+                    addToBucket(pr.byChannel[channel], effectiveValue, volume, gsr, bsr, custNum);
+
+                    if (!pr.byCategory[category]) pr.byCategory[category] = makeRollupBucket();
+                    addToBucket(pr.byCategory[category], effectiveValue, volume, gsr, bsr, custNum);
+                  });
                 });
 
-                // Write to Firestore in chunks of 450
+                const countUba = (custMap: Record<string, { stt: number; vol: number }>, isTd: boolean) => {
+                  let u = 0;
+                  Object.values(custMap).forEach(c => {
+                    if (isTd ? (c.vol > 0 || c.stt >= 1) : c.stt >= 1) u++;
+                  });
+                  return u;
+                };
+
+                // Clear stale npd_promopack_metrics docs whose product_code is no longer in npdItemMap
+                const existingNpdMetricsSnap = await getDocs(collection(db, 'npd_promopack_metrics'));
+                const validSafeIds = new Set(Object.keys(npdMetrics).map(k => k.replace(/[^a-zA-Z0-9_]/g, '')).filter(Boolean));
+                const staleMetricRefs = existingNpdMetricsSnap.docs.filter(d => !validSafeIds.has(d.id));
+                for (let i = 0; i < staleMetricRefs.length; i += 450) {
+                  const delBatch = writeBatch(db);
+                  staleMetricRefs.slice(i, i + 450).forEach(d => delBatch.delete(d.ref));
+                  await delBatch.commit();
+                }
+
+                // Write per-product metrics in chunks of 450
                 const npdKeys = Object.keys(npdMetrics);
                 for (let i = 0; i < npdKeys.length; i += 450) {
                   const npdChunk = npdKeys.slice(i, i + 450);
@@ -1078,31 +1496,56 @@ const DataManagement: React.FC = () => {
                   npdChunk.forEach(prodCode => {
                     const m = npdMetrics[prodCode];
                     const info = npdItemMap[prodCode];
+                    const isTd = info.type === 'TRADEDEALS';
 
-                    let productUba = 0;
-                    Object.values(m.customersMap).forEach(cStt => {
-                      if (cStt >= 1) productUba++;
+                    const productUba = countUba(m.customersMap, isTd);
+
+                    const branchesSerialized: Record<string, { stt: number; volume: number; gsr: number; bsr: number; uba: number }> = {};
+                    Object.keys(m.branches).forEach(br => {
+                      const b = m.branches[br];
+                      branchesSerialized[br] = { stt: b.stt, volume: b.volume, gsr: b.gsr, bsr: b.bsr, uba: countUba(b.customers, isTd) };
+                    });
+
+                    const weeklySerialized: Record<string, { stt: number; volume: number; uba: number }> = {};
+                    Object.keys(m.weekly).forEach(w => {
+                      const wk = m.weekly[w];
+                      weeklySerialized[w] = { stt: wk.stt, volume: wk.volume, uba: countUba(wk.customers, isTd) };
+                    });
+
+                    const channelsSerialized: Record<string, { stt: number; volume: number; gsr: number; bsr: number; uba: number }> = {};
+                    Object.keys(m.channels).forEach(ch => {
+                      const c = m.channels[ch];
+                      channelsSerialized[ch] = { stt: c.stt, volume: c.volume, gsr: c.gsr, bsr: c.bsr, uba: countUba(c.customers, isTd) };
                     });
 
                     const salesmenArr = Object.keys(m.salesmen).map(code => {
                       let smUba = 0;
-                      const smCustomers = Object.keys(m.salesmen[code].customersMap).map(cCode => {
-                        const c = m.salesmen[code].customersMap[cCode];
-                        const uba = c.stt >= 1 ? 1 : 0;
+                      const sm = m.salesmen[code];
+                      const smCustomers = Object.keys(sm.customersMap).map(cCode => {
+                        const c = sm.customersMap[cCode];
+                        const uba = (isTd ? (c.volume > 0 || c.stt >= 1) : c.stt >= 1) ? 1 : 0;
                         if (uba) smUba++;
                         return {
                           code: cCode,
                           name: c.name,
+                          channel: c.channel,
                           stt: c.stt,
-                          uba: uba
+                          volume: c.volume,
+                          gsr: c.gsr,
+                          bsr: c.bsr,
+                          uba
                         };
                       });
 
                       return {
                         code,
-                        name: m.salesmen[code].name,
-                        stt: m.salesmen[code].stt,
-                        volume: m.salesmen[code].volume,
+                        name: sm.name,
+                        team: sm.team,
+                        branch: sm.branch,
+                        stt: sm.stt,
+                        volume: sm.volume,
+                        gsr: sm.gsr,
+                        bsr: sm.bsr,
                         uba: smUba,
                         customers: smCustomers
                       };
@@ -1116,18 +1559,54 @@ const DataManagement: React.FC = () => {
                       product_description: info.product_description,
                       type: info.type,
                       category: info.category,
+                      parent_sku: info.parent_sku,
+                      is_free_goods: m.is_free_goods,
                       stt: m.stt,
                       volume: m.volume,
+                      gsr: m.gsr,
+                      bsr: m.bsr,
                       uba: productUba,
+                      branches: branchesSerialized,
+                      weekly: weeklySerialized,
+                      channels: channelsSerialized,
                       salesmen: salesmenArr,
                       last_updated: new Date().toISOString()
                     }, { merge: false });
                   });
                   await npdBatch.commit();
                 }
+
+                // Serialize lean deduplicated tmo_summary/current (~25 KB single doc)
+                const serializeBucket = (b: ReturnType<typeof makeRollupBucket>, isTd: boolean) => ({
+                  stt: Math.round(b.stt * 100) / 100,
+                  volume: Math.round(b.volume * 100) / 100,
+                  gsr: Math.round(b.gsr * 100) / 100,
+                  bsr: Math.round(b.bsr * 100) / 100,
+                  uba: countUba(b.custs, isTd)
+                });
+
+                const summaryPayload: Record<string, any> = {};
+                (['PROMOPACK', 'NPD', 'TRADEDEALS', 'PRICEOFF', 'ALL'] as PillarKey[]).forEach(pk => {
+                  const pr = pillarRollups[pk];
+                  const isTd = pk === 'TRADEDEALS' || pk === 'ALL';
+                  summaryPayload[pk] = {
+                    overall: serializeBucket(pr.overall, isTd),
+                    byBranch: Object.fromEntries(Object.entries(pr.byBranch).map(([k, v]) => [k, serializeBucket(v, isTd)])),
+                    byTeam: Object.fromEntries(Object.entries(pr.byTeam).map(([k, v]) => [k, { branch: v.branch, ...serializeBucket(v, isTd) }])),
+                    bySalesman: Object.fromEntries(Object.entries(pr.bySalesman).map(([k, v]) => [k, { name: v.name, team: v.team, branch: v.branch, ...serializeBucket(v, isTd) }])),
+                    byWeek: Object.fromEntries(Object.entries(pr.byWeek).map(([k, v]) => [k, serializeBucket(v, isTd)])),
+                    byChannel: Object.fromEntries(Object.entries(pr.byChannel).map(([k, v]) => [k, serializeBucket(v, isTd)])),
+                    byCategory: Object.fromEntries(Object.entries(pr.byCategory).map(([k, v]) => [k, serializeBucket(v, isTd)]))
+                  };
+                });
+
+                await setDoc(doc(db, 'tmo_summary', 'current'), {
+                  data: JSON.stringify(summaryPayload),
+                  updated_at: Date.now()
+                });
               }
             } catch (err) {
-              console.error("Error aggregating NPD/Promo metrics:", err);
+              console.error("Error aggregating Trade Marketing metrics:", err);
             }
 
             // --- TRADE BO HISTORY STACKING ---
@@ -1273,9 +1752,17 @@ const DataManagement: React.FC = () => {
             }
           }
 
-          // === NPD & PROMO PACK ITEMS UPLOAD ===
+          // === NPD & PROMO PACK ITEMS (+ TRADE DEALS) UPLOAD ===
           else if (category === 'NPD & Promo Pack Items') {
-            setProgress({ step: 'Uploading NPD & Promo Pack Items...', current: 0, total: json.length });
+            setProgress({ step: 'Clearing old TMO reference items...', current: 0, total: json.length });
+            const oldItemsSnap = await getDocs(collection(db, 'npd_promopack_items'));
+            for (let i = 0; i < oldItemsSnap.docs.length; i += 450) {
+              const delBatch = writeBatch(db);
+              oldItemsSnap.docs.slice(i, i + 450).forEach(d => delBatch.delete(d.ref));
+              await delBatch.commit();
+            }
+
+            setProgress({ step: 'Uploading NPD, Promo Pack & Trade Deals Items...', current: 0, total: json.length });
             const BATCH_SIZE = 450;
             for (let i = 0; i < json.length; i += BATCH_SIZE) {
               const batch = writeBatch(db);
@@ -1284,16 +1771,21 @@ const DataManagement: React.FC = () => {
                 const cleanRow: any = {};
                 Object.keys(row).forEach(k => {
                   cleanRow[k.trim().toLowerCase().replace(/\s+/g, '_')] = row[k];
-                  // Keep original too just in case
                   cleanRow[k] = row[k];
                 });
-                const prodCode = String(cleanRow['product_code'] || cleanRow['Product Code'] || '').replace(/[^a-zA-Z0-9_]/g, '');
+                const rawCode = String(cleanRow['product_code'] || cleanRow['Product Code'] || '').trim();
+                const prodCode = rawCode.replace(/[^a-zA-Z0-9_]/g, '');
                 if (prodCode) {
+                  cleanRow.product_code = rawCode;
+                  cleanRow.product_description = String(cleanRow['product_description'] || cleanRow['Product Description'] || cleanRow['description'] || '').trim();
+                  cleanRow.category = String(cleanRow['category'] || cleanRow['Category'] || '').trim();
+                  cleanRow.type = normalizeTmoType(cleanRow['type'] || cleanRow['Type']);
+                  cleanRow.parent_sku = extractParentSku(cleanRow);
                   batch.set(doc(collection(db, 'npd_promopack_items'), prodCode), cleanRow, { merge: false });
                 }
               });
               await batch.commit();
-              setProgress({ step: 'Uploading NPD & Promo Pack Items...', current: Math.min(i + BATCH_SIZE, json.length), total: json.length });
+              setProgress({ step: 'Uploading NPD, Promo Pack & Trade Deals Items...', current: Math.min(i + BATCH_SIZE, json.length), total: json.length });
             }
             await setDoc(doc(db, 'settings', 'global'), { lastReferenceUpload: Date.now() }, { merge: true });
           }
@@ -1627,6 +2119,7 @@ const DataManagement: React.FC = () => {
       setError(err.message || 'An error occurred during upload.');
     } finally {
       setUploading(false);
+      setProgress(null);
     }
   };
 
@@ -1646,7 +2139,8 @@ const DataManagement: React.FC = () => {
         'dashboard_metrics_summary',
         'customer_data',
         'weekly_commitments',
-        'npd_promopack_metrics'
+        'npd_promopack_metrics',
+        'tmo_summary'
       ];
 
       if (clearGamification) {
@@ -1691,7 +2185,9 @@ const DataManagement: React.FC = () => {
         'ageing_data',
         'trade_bo_history',
         'van_bo_history',
-        'warehouse_bo_history'
+        'warehouse_bo_history',
+        'ssr_current',
+        'ssr_monthly'
       ];
       for (const collName of collectionsToClear) {
         const snap = await getDocs(collection(db, collName));
@@ -1706,7 +2202,8 @@ const DataManagement: React.FC = () => {
       await setDoc(doc(db, 'settings', 'global'), {
         lastAgeingUpload: Date.now(),
         lastWarehouseBoUpload: Date.now(),
-        lastVanBoUpload: Date.now()
+        lastVanBoUpload: Date.now(),
+        lastSsrUpload: Date.now()
       }, { merge: true });
       alert("All Inventory data successfully cleared.");
       setSuccess(true);
@@ -2050,6 +2547,45 @@ const DataManagement: React.FC = () => {
                   style={{ opacity: 0, position: 'absolute', width: '100%', height: '100%', cursor: uploading ? 'not-allowed' : 'pointer', top: 0, left: 0 }}
                 />
               </div>
+
+              {activeCategory === 'Stock Status Report (SSR)' && (
+                <div style={{ marginBottom: '20px' }}>
+                  <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: 500, color: 'var(--text-muted)' }}>
+                    SSR Snapshot Type
+                  </label>
+                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                    {([
+                      { id: 'BOM', label: 'BOM (Beginning of Month)' },
+                      { id: 'Daily', label: 'Daily SSR' },
+                      { id: 'EOM', label: 'EOM (End of Month)' }
+                    ] as Array<{ id: SsrUploadTag; label: string }>).map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={uploading}
+                        onClick={() => setSsrTag(opt.id)}
+                        style={{
+                          padding: '10px 16px',
+                          borderRadius: '10px',
+                          border: '1px solid',
+                          borderColor: ssrTag === opt.id ? 'var(--accent-primary)' : 'var(--border)',
+                          backgroundColor: ssrTag === opt.id ? 'rgba(59, 130, 246, 0.2)' : 'rgba(0,0,0,0.2)',
+                          color: ssrTag === opt.id ? '#fff' : 'var(--text-muted)',
+                          fontSize: '13px',
+                          fontWeight: ssrTag === opt.id ? 600 : 500,
+                          cursor: uploading ? 'not-allowed' : 'pointer',
+                          transition: 'all 0.2s'
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--text-muted)' }}>
+                    Accepts raw ERP SSR export (Cols A–J). Live stock overwrites a single compact doc (~35 KB); BOM/EOM and daily trend are stored in 1 monthly doc with automatic 3-month retention pruning.
+                  </div>
+                </div>
+              )}
 
               {DATE_PICKER_CATEGORIES.includes(activeCategory) && (
                 <div style={{ marginBottom: '24px' }}>
