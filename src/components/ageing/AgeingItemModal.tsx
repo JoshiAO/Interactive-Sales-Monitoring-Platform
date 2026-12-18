@@ -22,19 +22,25 @@ const AgeingItemModal: React.FC<AgeingItemModalProps> = ({ onClose, onSave, init
   const { adsMap } = useProductAds();
   const { categoryMap, descriptionMap } = useItemCategories();
 
-  const [formData, setFormData] = useState<Partial<AgeingRow>>(initialData || {
-    branch: (role === 'warehouse_supervisor' && userBranch) ? userBranch : '',
-    category: '',
-    item_code: '',
-    item_description: '',
-    ads: 0,
-    production_date: '',
-    expiry_date: '',
-    qty: 0,
-    uom: 'CASE',
-    days_to_go: 0,
-    idl: 0
-  });
+  const lockedBranch = role === 'warehouse_supervisor' ? (userBranch || '').trim().toUpperCase() : '';
+
+  const [formData, setFormData] = useState<Partial<AgeingRow>>(
+    initialData
+      ? { ...initialData, branch: lockedBranch || initialData.branch }
+      : {
+          branch: lockedBranch,
+          category: '',
+          item_code: '',
+          item_description: '',
+          ads: 0,
+          production_date: '',
+          expiry_date: '',
+          qty: 0,
+          uom: 'CASE',
+          days_to_go: 0,
+          idl: 0
+        }
+  );
 
   const [caseQty, setCaseQty] = useState(0);
   const [subcaseQty, setSubcaseQty] = useState(0);
@@ -152,7 +158,10 @@ const AgeingItemModal: React.FC<AgeingItemModalProps> = ({ onClose, onSave, init
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(formData as AgeingRow);
+    onSave({
+      ...formData,
+      branch: lockedBranch || formData.branch || ''
+    } as AgeingRow);
   };
 
   const adjustQty = (setter: React.Dispatch<React.SetStateAction<number>>, amount: number) => {

@@ -35,9 +35,13 @@ const COLUMNS: Array<{ key: keyof AgeingRow; label: string; align?: 'right' }> =
 const PAGE_SIZE = 50;
 
 const Ageing: React.FC = () => {
-  const { role, name, currentUser } = useAuth();
+  const { role, name, currentUser, branch: userBranch } = useAuth();
   const { loading, rows, reportDate, refresh } = useAgeingData();
   const { options: ageingOptions } = useAgeingOptions();
+  const normalizedUserBranch = (userBranch || '').trim().toUpperCase();
+  const isWarehouseSupervisor = role === 'warehouse_supervisor';
+  const matchesUserBranch = (rowBranch?: string) =>
+    normalizedUserBranch.length > 0 && (rowBranch || '').trim().toUpperCase() === normalizedUserBranch;
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -70,10 +74,16 @@ const Ageing: React.FC = () => {
     }
   }, [rows, hasEdits]);
 
+  const scopedRows = useMemo(() => {
+    if (!isWarehouseSupervisor) return localRows;
+    if (!normalizedUserBranch) return [];
+    return localRows.filter(r => (r.branch || '').trim().toUpperCase() === normalizedUserBranch);
+  }, [localRows, isWarehouseSupervisor, normalizedUserBranch]);
+
   const branches = useMemo(() =>
-    Array.from(new Set(localRows.map(r => r.branch).filter(Boolean))).sort(), [localRows]);
+    Array.from(new Set(scopedRows.map(r => r.branch).filter(Boolean))).sort(), [scopedRows]);
   const categories = useMemo(() =>
-    Array.from(new Set(localRows.map(r => r.category).filter(Boolean))).sort(), [localRows]);
+    Array.from(new Set(scopedRows.map(r => r.category).filter(Boolean))).sort(), [scopedRows]);
   const itemCategoryMap = useMemo(() => {
     const map: Record<string, string> = {};
     localRows.forEach(r => {
@@ -85,18 +95,21 @@ const Ageing: React.FC = () => {
   }, [localRows]);
 
   const pendingDeleteCount = useMemo(
-    () => localRows.filter(r => r.pending_delete).length,
-    [localRows]
+    () => scopedRows.filter(r => r.pending_delete).length,
+    [scopedRows]
   );
 
   const filtered = useMemo(() => {
     // Map with original index so we can accurately edit/delete
     let result = localRows.map((row, index) => ({ row, index })).filter(({ row: r }) => {
+      if (isWarehouseSupervisor && (!normalizedUserBranch || (r.branch || '').trim().toUpperCase() !== normalizedUserBranch)) {
+        return false;
+      }
       if (pendingDeleteOnly && !r.pending_delete) return false;
       const matchSearch =
         r.item_code?.toLowerCase().includes(search.toLowerCase()) ||
         r.item_description?.toLowerCase().includes(search.toLowerCase());
-      const matchBranch = branchFilter === 'all' || r.branch === branchFilter;
+      const matchBranch = isWarehouseSupervisor || branchFilter === 'all' || r.branch === branchFilter;
       const matchCategory = categoryFilter === 'all' || r.category === categoryFilter;
       return matchSearch && matchBranch && matchCategory;
     });
@@ -121,7 +134,7 @@ const Ageing: React.FC = () => {
       });
     }
     return result;
-  }, [localRows, search, branchFilter, categoryFilter, pendingDeleteOnly, sortKey, sortDir]);
+  }, [localRows, isWarehouseSupervisor, normalizedUserBranch, search, branchFilter, categoryFilter, pendingDeleteOnly, sortKey, sortDir]);
 
   const paged = useMemo(() => filtered.slice(0, page * PAGE_SIZE), [filtered, page]);
 
@@ -177,6 +190,7 @@ const Ageing: React.FC = () => {
   );
 
   const handleDelete = (index: number) => {
+    if (isWarehouseSupervisor && !matchesUserBranch(localRows[index]?.branch)) return;
     if (role === 'admin') {
       const newRows = [...localRows];
       newRows.splice(index, 1);
@@ -202,6 +216,7 @@ const Ageing: React.FC = () => {
   };
 
   const handleCancelOrRejectDelete = (index: number) => {
+    if (isWarehouseSupervisor && !matchesUserBranch(localRows[index]?.branch)) return;
     setLocalRows(prev => prev.map((r, i) =>
       i === index
         ? {
@@ -225,6 +240,7 @@ const Ageing: React.FC = () => {
   };
 
   const handleInlineFieldChange = (originalIndex: number, field: 'stock_source' | 'status' | 'remarks', value: string) => {
+    if (isWarehouseSupervisor && !matchesUserBranch(localRows[originalIndex]?.branch)) return;
     setLocalRows(prev => prev.map((r, i) =>
       i === originalIndex ? { ...r, [field]: value, _is_new_or_edited: true } : r
     ));
@@ -232,10 +248,12 @@ const Ageing: React.FC = () => {
   };
 
   const handleSaveModal = (item: AgeingRow) => {
+    if (isWarehouseSupervisor && !normalizedUserBranch) return;
     const newRows = [...localRows];
     // Use the current date if the item is edited, while preserving stock_source, status, remarks & qty_history
     const todayStr = new Date().toISOString().split('T')[0];
     const existing = editingItem ? newRows[editingItem.originalIndex] : null;
+    if (isWarehouseSupervisor && existing && !matchesUserBranch(existing.branch)) return;
     const nextHistory = appendQtyHistory(
       existing?.qty_history,
       existing ? { date: existing.timestamp, qty: existing.qty, uom: existing.uom, source: existing.source } : null,
@@ -246,6 +264,7 @@ const Ageing: React.FC = () => {
     );
     const editedItem = {
       ...item,
+      branch: isWarehouseSupervisor ? normalizedUserBranch : item.branch,
       stock_source: item.stock_source ?? existing?.stock_source ?? '',
       status: item.status ?? existing?.status ?? '',
       remarks: item.remarks ?? existing?.remarks ?? '',
@@ -270,17 +289,66 @@ const Ageing: React.FC = () => {
 
   const handleUploadEdits = async () => {
     if (!hasEdits) return;
+    if (isWarehouseSupervisor && !normalizedUserBranch) return;
     setUploading(true);
     try {
       const snapshot = await getDocs(collection(db, 'ageing_data'));
+
+      let rowsToSave: AgeingRow[];
+      if (isWarehouseSupervisor && normalizedUserBranch) {
+        // Re-read the latest rows from Firestore so other branches' data/concurrent edits are never overwritten
+        const freshRows: AgeingRow[] = [];
+        const sortedDocs = [...snapshot.docs].sort((a, b) => {
+          const aIdx = parseInt(a.id.replace('chunk_', ''), 10);
+          const bIdx = parseInt(b.id.replace('chunk_', ''), 10);
+          return (isNaN(aIdx) ? 0 : aIdx) - (isNaN(bIdx) ? 0 : bIdx);
+        });
+        sortedDocs.forEach(d => {
+          const data = d.data();
+          if (data.rows) {
+            try {
+              const parsed = JSON.parse(data.rows);
+              if (Array.isArray(parsed)) freshRows.push(...parsed);
+            } catch {
+              // ignore malformed chunk
+            }
+          }
+        });
+
+        const editedBranchRows = localRows
+          .filter(r => matchesUserBranch(r.branch))
+          .map(({ _is_new_or_edited, ...rest }) => ({
+            ...rest,
+            branch: normalizedUserBranch
+          }));
+
+        // Preserve non-matching branch rows in place and append any newly added items for this branch at the bottom
+        const merged: AgeingRow[] = [];
+        let branchCursor = 0;
+        freshRows.forEach(row => {
+          if (matchesUserBranch(row.branch)) {
+            if (branchCursor < editedBranchRows.length) {
+              merged.push(editedBranchRows[branchCursor++]);
+            }
+          } else {
+            merged.push(row);
+          }
+        });
+        while (branchCursor < editedBranchRows.length) {
+          merged.push(editedBranchRows[branchCursor++]);
+        }
+        rowsToSave = merged;
+      } else {
+        rowsToSave = localRows.map(({ _is_new_or_edited, ...rest }) => rest);
+      }
+
       const batch = writeBatch(db);
       snapshot.docs.forEach(d => batch.delete(d.ref));
       await batch.commit();
 
       const CHUNK_SIZE = 2000;
-      for (let i = 0; i < localRows.length; i += CHUNK_SIZE) {
-        // Strip out temporary UI flags before saving to database
-        const chunk = localRows.slice(i, i + CHUNK_SIZE).map(({ _is_new_or_edited, ...rest }) => rest);
+      for (let i = 0; i < rowsToSave.length; i += CHUNK_SIZE) {
+        const chunk = rowsToSave.slice(i, i + CHUNK_SIZE);
         const chunkIndex = Math.floor(i / CHUNK_SIZE);
         await setDoc(doc(collection(db, 'ageing_data'), `chunk_${chunkIndex}`), { rows: JSON.stringify(chunk) });
       }
@@ -305,7 +373,7 @@ const Ageing: React.FC = () => {
     exportAgeingToExcel({
       rows: filtered.map(f => f.row),
       reportDate,
-      branchFilter,
+      branchFilter: isWarehouseSupervisor ? (normalizedUserBranch || 'Unassigned') : branchFilter,
       categoryFilter,
       search,
       sortLabel,
@@ -315,14 +383,26 @@ const Ageing: React.FC = () => {
     });
   };
 
-  const canEdit = role === 'admin' || role === 'warehouse_supervisor';
+  const canEdit = role === 'admin' || (isWarehouseSupervisor && normalizedUserBranch.length > 0);
 
   return (
     <div className="animate-fade-in">
       {/* Header */}
       <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
         <div>
-          <h2>Ageing Report</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <h2>Ageing Report</h2>
+            {isWarehouseSupervisor && (
+              <span style={{
+                fontSize: '12px', fontWeight: 700, padding: '3px 10px', borderRadius: '12px',
+                background: normalizedUserBranch ? 'rgba(59, 130, 246, 0.16)' : 'rgba(239, 68, 68, 0.16)',
+                color: normalizedUserBranch ? 'var(--accent-primary)' : '#f87171',
+                border: `1px solid ${normalizedUserBranch ? 'rgba(59, 130, 246, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`
+              }}>
+                {normalizedUserBranch ? `Branch: ${normalizedUserBranch}` : 'No Branch Assigned'}
+              </span>
+            )}
+          </div>
           {reportDate && (
             <p style={{ marginTop: '6px', fontSize: '14px', color: 'var(--text-muted)' }}>
               Report Date:{' '}
@@ -388,7 +468,7 @@ const Ageing: React.FC = () => {
           )}
         </div>
         
-        {branches.length > 0 && (
+        {!isWarehouseSupervisor && branches.length > 0 && (
           <SlicerRow options={branches} selected={branchFilter} onSelect={v => { setBranchFilter(v); setPage(1); }} label="Branches" />
         )}
         {categories.length > 0 && (
@@ -737,7 +817,11 @@ const Ageing: React.FC = () => {
                 ))}
                 {paged.length === 0 && (
                   <tr><td colSpan={canEdit ? 16 : 15} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                    No data found. Upload an Ageing Report in the Data page.
+                    {isWarehouseSupervisor && !normalizedUserBranch
+                      ? 'No branch is assigned to your account. Please contact your Admin.'
+                      : isWarehouseSupervisor
+                        ? `No ageing items found for branch ${normalizedUserBranch}.`
+                        : 'No data found. Upload an Ageing Report in the Data page.'}
                   </td></tr>
                 )}
               </tbody>
