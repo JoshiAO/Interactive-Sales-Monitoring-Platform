@@ -260,7 +260,7 @@ const Ageing: React.FC = () => {
     if (editingItem) {
       newRows[editingItem.originalIndex] = editedItem;
     } else {
-      newRows.unshift(editedItem); // Add to top
+      newRows.push(editedItem); // Add to bottom
     }
     setLocalRows(newRows);
     setHasEdits(true);
