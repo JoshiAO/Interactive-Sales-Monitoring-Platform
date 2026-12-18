@@ -5,7 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { usePricelist } from '../../hooks/usePricelist';
 import { useProductAds } from '../../hooks/useProductAds';
 import { useItemCategories } from '../../hooks/useItemCategories';
-import type { AgeingRow } from '../../hooks/useAgeingData';
+import { computeDaysToGo, type AgeingRow } from '../../hooks/useAgeingData';
 
 interface AgeingItemModalProps {
   onClose: () => void;
@@ -143,15 +143,10 @@ const AgeingItemModal: React.FC<AgeingItemModalProps> = ({ onClose, onSave, init
     }));
   }, [caseQty, subcaseQty, pieceQty, formData.item_code, formData.ads, formData.branch, priceMap, adsMap]);
 
-  // Recalculate days_to_go
+  // Recalculate days_to_go (with 5-day safety buffer)
   useEffect(() => {
     if (formData.expiry_date) {
-      const expiry = new Date(formData.expiry_date);
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
-      expiry.setHours(0, 0, 0, 0);
-      const diffDays = Math.ceil((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-      setFormData(prev => ({ ...prev, days_to_go: diffDays <= 0 ? 'Expired' : diffDays }));
+      setFormData(prev => ({ ...prev, days_to_go: computeDaysToGo(formData.expiry_date!) }));
     }
   }, [formData.expiry_date]);
 
@@ -372,7 +367,7 @@ const AgeingItemModal: React.FC<AgeingItemModalProps> = ({ onClose, onSave, init
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', background: 'rgba(0,0,0,0.2)', padding: '16px', borderRadius: '8px', marginTop: '8px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-muted)' }}>Days to Go</label>
+              <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-muted)' }}>Days to Go (5d buffer)</label>
               <div style={{ fontSize: '16px', fontWeight: 600, color: formData.days_to_go === 'Expired' || Number(formData.days_to_go) <= 30 ? 'var(--accent-danger)' : 'var(--text-main)' }}>
                 {formData.days_to_go}
               </div>

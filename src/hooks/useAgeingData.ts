@@ -4,6 +4,28 @@ import { db } from '../firebase/config';
 import { useAuth } from '../contexts/AuthContext';
 import { get, set } from 'idb-keyval';
 
+export const DAYS_TO_GO_BUFFER = 5;
+
+export const computeDaysToGo = (expiryDateStr: string, fallbackDays?: number | string): number | string => {
+  let daysToGo: number | string = fallbackDays ?? 0;
+  if (expiryDateStr) {
+    const expiry = new Date(expiryDateStr);
+    if (!isNaN(expiry.getTime())) {
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      expiry.setHours(0, 0, 0, 0);
+      const diffTime = expiry.getTime() - now.getTime();
+      daysToGo = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) - DAYS_TO_GO_BUFFER;
+    }
+  } else if (typeof daysToGo === 'number') {
+    daysToGo = daysToGo - DAYS_TO_GO_BUFFER;
+  }
+  if (typeof daysToGo === 'number' && daysToGo <= 0) {
+    return 'Expired';
+  }
+  return daysToGo;
+};
+
 export interface AgeingStatusOption {
   label: string;
   color: string;
@@ -144,25 +166,12 @@ export const useAgeingData = () => {
       const cachedData = await get(cacheKey);
       const cachedUpload = await get('ageing_lastUpload');
       const recalculateDaysToGo = (items: AgeingRow[]) => {
-        const now = new Date();
-        now.setHours(0, 0, 0, 0);
         return items
           .filter(item => Boolean(String(item.item_code || '').trim() || String(item.item_description || '').trim()))
-          .map(item => {
-          let daysToGo = item.days_to_go;
-          if (item.expiry_date) {
-            const expiry = new Date(item.expiry_date);
-            if (!isNaN(expiry.getTime())) {
-              expiry.setHours(0, 0, 0, 0);
-              const diffTime = expiry.getTime() - now.getTime();
-              daysToGo = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-            }
-          }
-          if (typeof daysToGo === 'number' && daysToGo <= 0) {
-            daysToGo = 'Expired';
-          }
-          return { ...item, days_to_go: daysToGo };
-        });
+          .map(item => ({
+            ...item,
+            days_to_go: item.expiry_date ? computeDaysToGo(item.expiry_date) : item.days_to_go
+          }));
       };
 
       if (cachedData && cachedUpload === lastAgeingUpload) {
@@ -198,23 +207,8 @@ export const useAgeingData = () => {
             };
 
             const expiryDateStr = formatExcelDate(getValue(['expiry_date', 'expirydate', 'expdate']));
-            
-            let daysToGo: number | string = 0;
-            if (expiryDateStr) {
-              const expiry = new Date(expiryDateStr);
-              const now = new Date();
-              now.setHours(0,0,0,0);
-              expiry.setHours(0,0,0,0);
-              const diffTime = expiry.getTime() - now.getTime();
-              const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-              daysToGo = diffDays;
-            } else {
-              daysToGo = parseFloat(getValue(['days_to_go', 'daystogo', 'days']) || 0);
-            }
-
-            if (typeof daysToGo === 'number' && daysToGo <= 0) {
-              daysToGo = 'Expired';
-            }
+            const rawFallbackDays = parseFloat(getValue(['days_to_go', 'daystogo', 'days']) || 0);
+            const daysToGo = computeDaysToGo(expiryDateStr, rawFallbackDays);
 
             const branchVal = String(getValue(['branch']) || '').trim();
             const itemCodeVal = String(getValue(['item_code', 'itemcode', 'productcode']) || '').trim();

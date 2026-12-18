@@ -8,8 +8,8 @@ import { AgeingRemarksModal } from '../../components/ageing/AgeingRemarksModal';
 import { AgeingHistoryModal } from '../../components/ageing/AgeingHistoryModal';
 import { collection, writeBatch, doc, getDocs, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
-import * as XLSX from 'xlsx';
 import { PageSkeleton } from '../../components/ui/PageSkeleton';
+import { exportAgeingToExcel } from '../../utils/exportAgeingExcel';
 
 type SortKey = keyof AgeingRow | '';
 type SortDir = 'asc' | 'desc' | 'none';
@@ -24,7 +24,7 @@ const COLUMNS: Array<{ key: keyof AgeingRow; label: string; align?: 'right' }> =
   { key: 'expiry_date', label: 'Expiry Date' },
   { key: 'qty', label: 'Qty', align: 'right' },
   { key: 'uom', label: 'UOM' },
-  { key: 'days_to_go', label: 'Days to Go', align: 'right' },
+  { key: 'days_to_go', label: 'Days to Go (-5d)' , align: 'right' },
   { key: 'idl', label: 'IDL', align: 'right' },
   { key: 'timestamp', label: 'Timestamp' },
   { key: 'stock_source', label: 'Source' },
@@ -246,36 +246,20 @@ const Ageing: React.FC = () => {
   };
 
   const handleExport = () => {
-    const exportData = localRows.map(r => {
-      const hist = Array.isArray(r.qty_history) ? r.qty_history : [];
-      const prevQty = hist.length >= 2 ? Number(hist[hist.length - 2][1]) : '';
-      const qtyMove = hist.length >= 2 ? (r.qty - Number(hist[hist.length - 2][1])) : '';
-      return {
-        branch: r.branch,
-        category: r.category,
-        item_code: r.item_code,
-        item_description: r.item_description,
-        ads: r.ads,
-        production_date: r.production_date,
-        expiry_date: r.expiry_date,
-        qty: r.qty,
-        prev_qty: prevQty,
-        qty_movement: qtyMove,
-        uom: r.uom,
-        days_to_go: r.days_to_go,
-        idl: r.idl,
-        timestamp: r.timestamp || '-',
-        entry_source: r.source || '-',
-        source: r.stock_source || '',
-        status: r.status || '',
-        remarks: r.remarks || ''
-      };
-    });
+    const activeCol = COLUMNS.find(c => c.key === sortKey);
+    const sortLabel = activeCol && sortDir !== 'none'
+      ? `${activeCol.label} (${sortDir === 'asc' ? 'Asc' : 'Desc'})`
+      : undefined;
 
-    const ws = XLSX.utils.json_to_sheet(exportData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Ageing Report");
-    XLSX.writeFile(wb, `Ageing_Report_${new Date().toISOString().split('T')[0]}.xlsx`);
+    exportAgeingToExcel({
+      rows: filtered.map(f => f.row),
+      reportDate,
+      branchFilter,
+      categoryFilter,
+      search,
+      sortLabel,
+      statusColorMap
+    });
   };
 
   const canEdit = role === 'admin' || role === 'warehouse_supervisor';
@@ -296,16 +280,10 @@ const Ageing: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px' }}>
           <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '6px 12px', background: 'rgba(0,0,0,0.2)', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '12px' }}>
             <span>Showing <strong style={{ color: 'var(--text-main)' }}>{filtered.length.toLocaleString()}</strong> rows</span>
-            <button onClick={handleExport} style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', padding: '2px' }} title="Export to Excel">
+            <button onClick={handleExport} style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', padding: '2px' }} title="Export filtered & sorted rows to Excel">
               <Download size={14} />
             </button>
-            <AgeingHistoryModal
-        isOpen={!!historyModalRow}
-        onClose={() => setHistoryModalRow(null)}
-        row={historyModalRow}
-      />
-
-      {role === 'admin' && (
+            {role === 'admin' && (
               <button
                 onClick={() => setIsOptionsModalOpen(true)}
                 style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '2px' }}
