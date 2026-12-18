@@ -258,7 +258,9 @@ const Ageing: React.FC = () => {
       categoryFilter,
       search,
       sortLabel,
-      statusColorMap
+      statusColorMap,
+      sourceOptions: ageingOptions.sources,
+      statusOptions: ageingOptions.statuses.map(s => s.label)
     });
   };
 

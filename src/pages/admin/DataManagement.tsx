@@ -1870,7 +1870,8 @@ const DataManagement: React.FC = () => {
               const chunk = validAgeingRows.slice(i, i + CHUNK_SIZE).map((r: any) => {
                 const parsed = JSON.parse(JSON.stringify(r));
                 const prev = preservedMeta[buildAgeingKey(parsed)];
-                const excelStockSource = String(getAgeingVal(parsed, ['stock_source', 'stocksource']) || '').trim();
+                const rawExcelSource = String(getAgeingVal(parsed, ['stock_source', 'stocksource', 'source']) || '').trim();
+                const excelStockSource = (rawExcelSource.toLowerCase() === 'system' || rawExcelSource.toLowerCase() === 'manual') ? '' : rawExcelSource;
                 const excelStatus = String(getAgeingVal(parsed, ['status']) || '').trim();
                 const excelRemarks = String(getAgeingVal(parsed, ['remarks', 'remark', 'notes']) || '').trim();
                 const newQty = parseFloat(getAgeingVal(parsed, ['qty', 'quantity']) || 0) || 0;
