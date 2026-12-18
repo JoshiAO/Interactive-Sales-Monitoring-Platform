@@ -112,6 +112,9 @@ export interface AgeingRow {
   status?: string;
   remarks?: string;
   qty_history?: QtyHistoryEntry[];
+  pending_delete?: boolean;
+  delete_requested_by?: string;
+  delete_requested_at?: string;
   _is_new_or_edited?: boolean;
 }
 
@@ -162,7 +165,7 @@ export const useAgeingData = () => {
       const ageingDate = globalData?.ageingReportDate || '';
       setReportDate(ageingDate);
 
-      const cacheKey = 'ageing_data_cache_v7';
+      const cacheKey = 'ageing_data_cache_v8';
       const cachedData = await get(cacheKey);
       const cachedUpload = await get('ageing_lastUpload');
       const recalculateDaysToGo = (items: AgeingRow[]) => {
@@ -233,7 +236,10 @@ export const useAgeingData = () => {
               stock_source: String(r.stock_source ?? getValue(['stock_source', 'stocksource']) ?? '').trim(),
               status: String(r.status ?? getValue(['status']) ?? '').trim(),
               remarks: String(r.remarks ?? getValue(['remarks', 'remark', 'notes']) ?? '').trim(),
-              qty_history: Array.isArray(r.qty_history) ? r.qty_history : undefined
+              qty_history: Array.isArray(r.qty_history) ? r.qty_history : undefined,
+              pending_delete: Boolean(r.pending_delete),
+              delete_requested_by: String(r.delete_requested_by || ''),
+              delete_requested_at: String(r.delete_requested_at || '')
             });
           });
         }

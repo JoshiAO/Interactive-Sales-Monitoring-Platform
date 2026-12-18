@@ -1829,6 +1829,9 @@ const DataManagement: React.FC = () => {
               prev_uom: string;
               prev_date: string;
               prev_source: string;
+              pending_delete?: boolean;
+              delete_requested_by?: string;
+              delete_requested_at?: string;
             }> = {};
             oldAgeingSnap.forEach(d => {
               const data = d.data();
@@ -1846,7 +1849,10 @@ const DataManagement: React.FC = () => {
                     prev_qty: parseFloat(getAgeingVal(oldRow, ['qty', 'quantity']) || 0) || 0,
                     prev_uom: String(getAgeingVal(oldRow, ['uom', 'unit']) || '').trim(),
                     prev_date: String(oldRow.timestamp || '').trim(),
-                    prev_source: String(oldRow.source || 'System')
+                    prev_source: String(oldRow.source || 'System'),
+                    pending_delete: Boolean(oldRow.pending_delete),
+                    delete_requested_by: String(oldRow.delete_requested_by || ''),
+                    delete_requested_at: String(oldRow.delete_requested_at || '')
                   };
                 });
               } catch { /* ignore */ }
@@ -1890,6 +1896,11 @@ const DataManagement: React.FC = () => {
                   newUom,
                   'S'
                 );
+                if (prev?.pending_delete) {
+                  parsed.pending_delete = true;
+                  parsed.delete_requested_by = prev.delete_requested_by || '';
+                  parsed.delete_requested_at = prev.delete_requested_at || '';
+                }
                 return parsed;
               });
               const chunkIndex = Math.floor(i / CHUNK_SIZE);

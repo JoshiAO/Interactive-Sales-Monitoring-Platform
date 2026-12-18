@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Loader2, ChevronUp, ChevronDown, ChevronsUpDown, Edit2, Trash2, Plus, Upload, X, Download, Settings, MessageSquareText, History } from 'lucide-react';
+import { Search, Loader2, ChevronUp, ChevronDown, ChevronsUpDown, Edit2, Trash2, Plus, Upload, X, Download, Settings, MessageSquareText, History, Check, RotateCcw, AlertTriangle } from 'lucide-react';
 import { useAgeingData, useAgeingOptions, appendQtyHistory, type AgeingRow } from '../../hooks/useAgeingData';
 import { useAuth } from '../../contexts/AuthContext';
 import AgeingItemModal from '../../components/ageing/AgeingItemModal';
@@ -35,12 +35,13 @@ const COLUMNS: Array<{ key: keyof AgeingRow; label: string; align?: 'right' }> =
 const PAGE_SIZE = 50;
 
 const Ageing: React.FC = () => {
-  const { role } = useAuth();
+  const { role, name, currentUser } = useAuth();
   const { loading, rows, reportDate, refresh } = useAgeingData();
   const { options: ageingOptions } = useAgeingOptions();
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [pendingDeleteOnly, setPendingDeleteOnly] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>('');
   const [sortDir, setSortDir] = useState<SortDir>('none');
   const [page, setPage] = useState(1);
@@ -83,9 +84,15 @@ const Ageing: React.FC = () => {
     return map;
   }, [localRows]);
 
+  const pendingDeleteCount = useMemo(
+    () => localRows.filter(r => r.pending_delete).length,
+    [localRows]
+  );
+
   const filtered = useMemo(() => {
     // Map with original index so we can accurately edit/delete
     let result = localRows.map((row, index) => ({ row, index })).filter(({ row: r }) => {
+      if (pendingDeleteOnly && !r.pending_delete) return false;
       const matchSearch =
         r.item_code?.toLowerCase().includes(search.toLowerCase()) ||
         r.item_description?.toLowerCase().includes(search.toLowerCase());
@@ -114,7 +121,7 @@ const Ageing: React.FC = () => {
       });
     }
     return result;
-  }, [localRows, search, branchFilter, categoryFilter, sortKey, sortDir]);
+  }, [localRows, search, branchFilter, categoryFilter, pendingDeleteOnly, sortKey, sortDir]);
 
   const paged = useMemo(() => filtered.slice(0, page * PAGE_SIZE), [filtered, page]);
 
@@ -170,9 +177,50 @@ const Ageing: React.FC = () => {
   );
 
   const handleDelete = (index: number) => {
-    const newRows = [...localRows];
-    newRows.splice(index, 1);
-    setLocalRows(newRows);
+    if (role === 'admin') {
+      const newRows = [...localRows];
+      newRows.splice(index, 1);
+      setLocalRows(newRows);
+      setHasEdits(true);
+      return;
+    }
+    // Warehouse Supervisor: flag item for Admin deletion approval instead of deleting
+    const todayStr = new Date().toISOString().split('T')[0];
+    const requester = name || currentUser?.email || 'Warehouse Supervisor';
+    setLocalRows(prev => prev.map((r, i) =>
+      i === index
+        ? {
+            ...r,
+            pending_delete: true,
+            delete_requested_by: requester,
+            delete_requested_at: todayStr,
+            _is_new_or_edited: true
+          }
+        : r
+    ));
+    setHasEdits(true);
+  };
+
+  const handleCancelOrRejectDelete = (index: number) => {
+    setLocalRows(prev => prev.map((r, i) =>
+      i === index
+        ? {
+            ...r,
+            pending_delete: false,
+            delete_requested_by: '',
+            delete_requested_at: '',
+            _is_new_or_edited: true
+          }
+        : r
+    ));
+    setHasEdits(true);
+  };
+
+  const handleApproveAllDeletions = () => {
+    if (role !== 'admin' || pendingDeleteCount === 0) return;
+    if (!window.confirm(`Approve permanent deletion of ${pendingDeleteCount} flagged ageing item(s)? Remember to click "Upload Edits" to save.`)) return;
+    setLocalRows(prev => prev.filter(r => !r.pending_delete));
+    setPendingDeleteOnly(false);
     setHasEdits(true);
   };
 
@@ -202,6 +250,9 @@ const Ageing: React.FC = () => {
       status: item.status ?? existing?.status ?? '',
       remarks: item.remarks ?? existing?.remarks ?? '',
       qty_history: nextHistory,
+      pending_delete: existing?.pending_delete ?? false,
+      delete_requested_by: existing?.delete_requested_by ?? '',
+      delete_requested_at: existing?.delete_requested_at ?? '',
       timestamp: todayStr,
       source: 'Manual',
       _is_new_or_edited: true
@@ -343,6 +394,56 @@ const Ageing: React.FC = () => {
         {categories.length > 0 && (
           <SlicerRow options={categories} selected={categoryFilter} onSelect={v => { setCategoryFilter(v); setPage(1); }} label="Categories" />
         )}
+
+        {/* Pending Deletions Banner */}
+        {canEdit && pendingDeleteCount > 0 && (
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            background: 'rgba(239, 68, 68, 0.12)',
+            border: '1px solid rgba(239, 68, 68, 0.38)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#fca5a5' }}>
+              <AlertTriangle size={16} color="#ef4444" />
+              <span>
+                <strong style={{ color: '#fff' }}>{pendingDeleteCount}</strong> ageing {pendingDeleteCount === 1 ? 'item' : 'items'} flagged for deletion
+                {role === 'admin' ? ' — review and approve or reject below.' : ' — awaiting Admin approval.'}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => { setPendingDeleteOnly(prev => !prev); setPage(1); }}
+                style={{
+                  padding: '6px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 600, cursor: 'pointer',
+                  border: '1px solid rgba(239, 68, 68, 0.5)',
+                  background: pendingDeleteOnly ? '#ef4444' : 'rgba(239, 68, 68, 0.15)',
+                  color: '#fff'
+                }}
+              >
+                {pendingDeleteOnly ? 'Show All Items' : `Show Flagged (${pendingDeleteCount})`}
+              </button>
+              {role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={handleApproveAllDeletions}
+                  style={{
+                    padding: '6px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 600, cursor: 'pointer',
+                    border: 'none', background: '#10b981', color: '#fff',
+                    display: 'inline-flex', alignItems: 'center', gap: '5px'
+                  }}
+                >
+                  <Check size={14} /> Approve All Deletions
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Table */}
@@ -379,16 +480,50 @@ const Ageing: React.FC = () => {
                     key={index}
                     style={{
                       borderBottom: '1px solid rgba(255,255,255,0.04)',
-                      backgroundColor: row._is_new_or_edited ? 'rgba(59, 130, 246, 0.1)' : index % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.02)',
+                      backgroundColor: row.pending_delete
+                        ? 'rgba(239, 68, 68, 0.14)'
+                        : row._is_new_or_edited
+                          ? 'rgba(59, 130, 246, 0.1)'
+                          : index % 2 === 0
+                            ? 'transparent'
+                            : 'rgba(255,255,255,0.02)',
                       transition: 'background 0.15s',
-                      boxShadow: row._is_new_or_edited ? 'inset 4px 0 0 var(--accent-primary)' : 'none'
+                      boxShadow: row.pending_delete
+                        ? 'inset 4px 0 0 #ef4444'
+                        : row._is_new_or_edited
+                          ? 'inset 4px 0 0 var(--accent-primary)'
+                          : 'none'
                     }}
-                    title={row._is_new_or_edited ? "Pending Upload" : ""}
+                    title={
+                      row.pending_delete
+                        ? `Deletion requested${row.delete_requested_by ? ` by ${row.delete_requested_by}` : ''}${row.delete_requested_at ? ` on ${row.delete_requested_at}` : ''}`
+                        : row._is_new_or_edited
+                          ? 'Pending Upload'
+                          : ''
+                    }
                   >
                     <td style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>{row.branch}</td>
                     <td style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>{row.category}</td>
                     <td style={{ padding: '10px 14px', fontFamily: 'monospace', fontSize: '12px' }}>{row.item_code}</td>
-                    <td style={{ padding: '10px 14px', maxWidth: '220px' }}>{row.item_description}</td>
+                    <td style={{ padding: '10px 14px', maxWidth: '240px' }}>
+                      <div>{row.item_description}</div>
+                      {row.pending_delete && (
+                        <div style={{ marginTop: '4px', display: 'inline-flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                          <span style={{
+                            fontSize: '10px', fontWeight: 700, padding: '2px 7px', borderRadius: '8px',
+                            background: 'rgba(239, 68, 68, 0.22)', color: '#f87171', border: '1px solid rgba(239, 68, 68, 0.45)',
+                            letterSpacing: '0.03em'
+                          }}>
+                            PENDING DELETE
+                          </span>
+                          {row.delete_requested_by && (
+                            <span style={{ fontSize: '10.5px', color: '#fca5a5' }}>
+                              by {row.delete_requested_by}{row.delete_requested_at ? ` · ${row.delete_requested_at}` : ''}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </td>
                     <td style={{ padding: '10px 14px', textAlign: 'right' }}>{row.ads.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     <td style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>{row.production_date}</td>
                     <td style={{ padding: '10px 14px', whiteSpace: 'nowrap', color: row.days_to_go === 'Expired' ? 'var(--accent-danger)' : (row.days_to_go as number) <= 30 ? 'var(--accent-danger)' : (row.days_to_go as number) <= 60 ? '#fb923c' : 'inherit' }}>
@@ -560,9 +695,42 @@ const Ageing: React.FC = () => {
                         <button onClick={() => { setEditingItem({row, originalIndex: index}); setIsModalOpen(true); }} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px' }} title="Edit">
                           <Edit2 size={16} />
                         </button>
-                        <button onClick={() => handleDelete(index)} style={{ background: 'none', border: 'none', color: 'var(--accent-danger)', cursor: 'pointer', padding: '4px', marginLeft: '4px' }} title="Delete">
-                          <Trash2 size={16} />
-                        </button>
+                        {row.pending_delete ? (
+                          role === 'admin' ? (
+                            <>
+                              <button
+                                onClick={() => handleDelete(index)}
+                                style={{ background: 'rgba(16, 185, 129, 0.18)', border: '1px solid rgba(16, 185, 129, 0.45)', borderRadius: '6px', color: '#34d399', cursor: 'pointer', padding: '4px 6px', marginLeft: '6px' }}
+                                title="Approve Deletion (Removes Item)"
+                              >
+                                <Check size={14} />
+                              </button>
+                              <button
+                                onClick={() => handleCancelOrRejectDelete(index)}
+                                style={{ background: 'rgba(255, 255, 255, 0.06)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px 6px', marginLeft: '4px' }}
+                                title="Reject Deletion Request (Keep Item)"
+                              >
+                                <RotateCcw size={14} />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              onClick={() => handleCancelOrRejectDelete(index)}
+                              style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: '6px', color: '#fca5a5', cursor: 'pointer', padding: '4px 6px', marginLeft: '6px' }}
+                              title="Cancel Deletion Request"
+                            >
+                              <RotateCcw size={14} />
+                            </button>
+                          )
+                        ) : (
+                          <button
+                            onClick={() => handleDelete(index)}
+                            style={{ background: 'none', border: 'none', color: 'var(--accent-danger)', cursor: 'pointer', padding: '4px', marginLeft: '4px' }}
+                            title={role === 'admin' ? 'Delete Item' : 'Request Deletion (Requires Admin Approval)'}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>
