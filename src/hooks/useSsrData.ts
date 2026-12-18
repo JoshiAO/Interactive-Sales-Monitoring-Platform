@@ -260,6 +260,7 @@ export const useSsrData = (monthKey: string) => {
         const category = tmo?.category || master?.[1] || 'Uncategorized';
         const tmo_type: TmoPillarType | 'REGULAR' = tmo ? tmo.type : 'REGULAR';
         const parent_sku = tmo?.parent_sku || '';
+        const effectivePriceParentSku = tmo_type === 'TRADEDEALS' ? parent_sku : undefined;
 
         const valuation = computeSsrValuation(
           {
@@ -273,7 +274,7 @@ export const useSsrData = (monthKey: string) => {
             total_inv_amount: invAmt
           },
           priceMap,
-          parent_sku
+          effectivePriceParentSku
         );
 
         const adsEntry = adsMap[code] || (parent_sku ? adsMap[parent_sku] : undefined);

@@ -1,8 +1,10 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Loader2, ChevronUp, ChevronDown, ChevronsUpDown, Edit2, Trash2, Plus, Upload, X, Download } from 'lucide-react';
-import { useAgeingData, type AgeingRow } from '../../hooks/useAgeingData';
+import { Search, Loader2, ChevronUp, ChevronDown, ChevronsUpDown, Edit2, Trash2, Plus, Upload, X, Download, Settings, MessageSquareText } from 'lucide-react';
+import { useAgeingData, useAgeingOptions, type AgeingRow } from '../../hooks/useAgeingData';
 import { useAuth } from '../../contexts/AuthContext';
 import AgeingItemModal from '../../components/ageing/AgeingItemModal';
+import { AgeingOptionsModal } from '../../components/ageing/AgeingOptionsModal';
+import { AgeingRemarksModal } from '../../components/ageing/AgeingRemarksModal';
 import { collection, writeBatch, doc, getDocs, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import * as XLSX from 'xlsx';
@@ -23,7 +25,10 @@ const COLUMNS: Array<{ key: keyof AgeingRow; label: string; align?: 'right' }> =
   { key: 'uom', label: 'UOM' },
   { key: 'days_to_go', label: 'Days to Go', align: 'right' },
   { key: 'idl', label: 'IDL', align: 'right' },
-  { key: 'timestamp', label: 'Timestamp' }
+  { key: 'timestamp', label: 'Timestamp' },
+  { key: 'stock_source', label: 'Source' },
+  { key: 'status', label: 'Status' },
+  { key: 'remarks', label: 'Remarks' }
 ];
 
 const PAGE_SIZE = 50;
@@ -31,6 +36,7 @@ const PAGE_SIZE = 50;
 const Ageing: React.FC = () => {
   const { role } = useAuth();
   const { loading, rows, reportDate, refresh } = useAgeingData();
+  const { options: ageingOptions } = useAgeingOptions();
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -44,6 +50,16 @@ const Ageing: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<{row: AgeingRow, originalIndex: number} | null>(null);
+  const [isOptionsModalOpen, setIsOptionsModalOpen] = useState(false);
+  const [remarksModalTarget, setRemarksModalTarget] = useState<{ row: AgeingRow; originalIndex: number } | null>(null);
+
+  const statusColorMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    ageingOptions.statuses.forEach(s => {
+      map[s.label] = s.color;
+    });
+    return map;
+  }, [ageingOptions.statuses]);
 
   React.useEffect(() => {
     if (!hasEdits) {
@@ -158,10 +174,26 @@ const Ageing: React.FC = () => {
     setHasEdits(true);
   };
 
+  const handleInlineFieldChange = (originalIndex: number, field: 'stock_source' | 'status' | 'remarks', value: string) => {
+    setLocalRows(prev => prev.map((r, i) =>
+      i === originalIndex ? { ...r, [field]: value, _is_new_or_edited: true } : r
+    ));
+    setHasEdits(true);
+  };
+
   const handleSaveModal = (item: AgeingRow) => {
     const newRows = [...localRows];
-    // Use the current date if the item is edited
-    const editedItem = { ...item, timestamp: new Date().toISOString().split('T')[0], source: 'Manual', _is_new_or_edited: true };
+    // Use the current date if the item is edited, while preserving stock_source, status & remarks
+    const existing = editingItem ? newRows[editingItem.originalIndex] : null;
+    const editedItem = {
+      ...item,
+      stock_source: item.stock_source ?? existing?.stock_source ?? '',
+      status: item.status ?? existing?.status ?? '',
+      remarks: item.remarks ?? existing?.remarks ?? '',
+      timestamp: new Date().toISOString().split('T')[0],
+      source: 'Manual',
+      _is_new_or_edited: true
+    };
     if (editingItem) {
       newRows[editingItem.originalIndex] = editedItem;
     } else {
@@ -215,7 +247,10 @@ const Ageing: React.FC = () => {
       days_to_go: r.days_to_go,
       idl: r.idl,
       timestamp: r.timestamp || '-',
-      source: r.source || '-'
+      entry_source: r.source || '-',
+      source: r.stock_source || '',
+      status: r.status || '',
+      remarks: r.remarks || ''
     }));
 
     const ws = XLSX.utils.json_to_sheet(exportData);
@@ -242,9 +277,18 @@ const Ageing: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px' }}>
           <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '6px 12px', background: 'rgba(0,0,0,0.2)', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '12px' }}>
             <span>Showing <strong style={{ color: 'var(--text-main)' }}>{filtered.length.toLocaleString()}</strong> rows</span>
-            <button onClick={handleExport} style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }} title="Export to Excel">
+            <button onClick={handleExport} style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', padding: '2px' }} title="Export to Excel">
               <Download size={14} />
             </button>
+            {role === 'admin' && (
+              <button
+                onClick={() => setIsOptionsModalOpen(true)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '2px' }}
+                title="Configure Source & Status Dropdown Options"
+              >
+                <Settings size={14} />
+              </button>
+            )}
           </div>
           {hasEdits && (
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -371,6 +415,99 @@ const Ageing: React.FC = () => {
                         )}
                       </div>
                     </td>
+                    {/* Source Column */}
+                    <td style={{ padding: '8px 12px', whiteSpace: 'nowrap' }}>
+                      {canEdit ? (
+                        <select
+                          value={row.stock_source || ''}
+                          onChange={e => handleInlineFieldChange(index, 'stock_source', e.target.value)}
+                          style={{
+                            width: 'auto', minWidth: '130px', maxWidth: '165px', height: '32px', minHeight: '32px',
+                            padding: '4px 8px', fontSize: '12px', background: 'rgba(0,0,0,0.28)',
+                            border: '1px solid var(--border)', borderRadius: '6px',
+                            color: row.stock_source ? 'var(--text-main)' : 'var(--text-muted)'
+                          }}
+                        >
+                          <option value="">-- Select --</option>
+                          {row.stock_source && !ageingOptions.sources.includes(row.stock_source) && (
+                            <option value={row.stock_source}>{row.stock_source}</option>
+                          )}
+                          {ageingOptions.sources.map(src => (
+                            <option key={src} value={src}>{src}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span style={{ color: row.stock_source ? 'var(--text-main)' : 'var(--text-muted)', fontSize: '12.5px' }}>
+                          {row.stock_source || '-'}
+                        </span>
+                      )}
+                    </td>
+                    {/* Status Column */}
+                    <td style={{ padding: '8px 12px', whiteSpace: 'nowrap' }}>
+                      {(() => {
+                        const statusColor = row.status ? (statusColorMap[row.status] || '#3b82f6') : '';
+                        if (canEdit) {
+                          return (
+                            <select
+                              value={row.status || ''}
+                              onChange={e => handleInlineFieldChange(index, 'status', e.target.value)}
+                              style={{
+                                width: 'auto', minWidth: '140px', maxWidth: '185px', height: '32px', minHeight: '32px',
+                                padding: '4px 8px', fontSize: '12px', fontWeight: row.status ? 600 : 400,
+                                background: statusColor ? `${statusColor}20` : 'rgba(0,0,0,0.28)',
+                                border: `1px solid ${statusColor ? `${statusColor}66` : 'var(--border)'}`,
+                                borderRadius: '6px',
+                                color: statusColor || 'var(--text-muted)'
+                              }}
+                            >
+                              <option value="" style={{ background: '#0f172a', color: '#94a3b8' }}>-- Select --</option>
+                              {row.status && !ageingOptions.statuses.some(s => s.label === row.status) && (
+                                <option value={row.status} style={{ background: '#0f172a', color: '#f8fafc' }}>{row.status}</option>
+                              )}
+                              {ageingOptions.statuses.map(st => (
+                                <option key={st.label} value={st.label} style={{ background: '#0f172a', color: st.color }}>{st.label}</option>
+                              ))}
+                            </select>
+                          );
+                        }
+                        if (!row.status) return <span style={{ color: 'var(--text-muted)' }}>-</span>;
+                        return (
+                          <span style={{
+                            fontSize: '11px', fontWeight: 600, padding: '3px 9px', borderRadius: '10px',
+                            background: `${statusColor}22`, color: statusColor, border: `1px solid ${statusColor}55`
+                          }}>
+                            {row.status}
+                          </span>
+                        );
+                      })()}
+                    </td>
+                    {/* Remarks Column */}
+                    <td style={{ padding: '8px 12px', maxWidth: '210px' }}>
+                      <button
+                        type="button"
+                        onClick={() => (canEdit || row.remarks) && setRemarksModalTarget({ row, originalIndex: index })}
+                        style={{
+                          background: row.remarks ? 'rgba(255,255,255,0.04)' : 'transparent',
+                          border: row.remarks ? '1px solid rgba(255,255,255,0.08)' : (canEdit ? '1px dashed rgba(255,255,255,0.12)' : 'none'),
+                          borderRadius: '6px',
+                          padding: '5px 8px',
+                          color: row.remarks ? 'var(--text-main)' : 'var(--text-muted)',
+                          cursor: (canEdit || row.remarks) ? 'pointer' : 'default',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          maxWidth: '195px',
+                          fontSize: '12px',
+                          textAlign: 'left'
+                        }}
+                        title={row.remarks || (canEdit ? 'Click to add remarks' : '')}
+                      >
+                        <MessageSquareText size={13} style={{ flexShrink: 0, opacity: row.remarks ? 0.9 : 0.45, color: row.remarks ? 'var(--accent-primary)' : 'inherit' }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {row.remarks || (canEdit ? 'Add remark...' : '-')}
+                        </span>
+                      </button>
+                    </td>
                     {canEdit && (
                       <td style={{ padding: '10px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <button onClick={() => { setEditingItem({row, originalIndex: index}); setIsModalOpen(true); }} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px' }} title="Edit">
@@ -384,7 +521,7 @@ const Ageing: React.FC = () => {
                   </tr>
                 ))}
                 {paged.length === 0 && (
-                  <tr><td colSpan={canEdit ? 13 : 12} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                  <tr><td colSpan={canEdit ? 16 : 15} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
                     No data found. Upload an Ageing Report in the Data page.
                   </td></tr>
                 )}
@@ -415,6 +552,26 @@ const Ageing: React.FC = () => {
           itemCategoryMap={itemCategoryMap}
           onClose={() => { setIsModalOpen(false); setEditingItem(null); }}
           onSave={handleSaveModal}
+        />
+      )}
+
+      <AgeingRemarksModal
+        isOpen={!!remarksModalTarget}
+        onClose={() => setRemarksModalTarget(null)}
+        row={remarksModalTarget?.row || null}
+        canEdit={canEdit}
+        onSave={(remarks) => {
+          if (remarksModalTarget) {
+            handleInlineFieldChange(remarksModalTarget.originalIndex, 'remarks', remarks);
+          }
+        }}
+      />
+
+      {role === 'admin' && (
+        <AgeingOptionsModal
+          isOpen={isOptionsModalOpen}
+          onClose={() => setIsOptionsModalOpen(false)}
+          currentOptions={ageingOptions}
         />
       )}
     </div>

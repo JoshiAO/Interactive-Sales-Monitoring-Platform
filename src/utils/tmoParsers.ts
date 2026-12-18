@@ -248,7 +248,7 @@ export const computeSsrValuation = (
   priceMap: Record<string, SimplePriceEntry>,
   parentSku?: string
 ): { totalValue: number; onHandValue: number; allocValue: number; pricePerCase: number; isEstimated: boolean } => {
-  const pEntry = (parentSku ? priceMap[parentSku] : undefined) || priceMap[row.product_code];
+  const pEntry = priceMap[row.product_code] || (parentSku ? priceMap[parentSku] : undefined);
   const csPrice = pEntry?.case_price || 0;
   const scsPrice = pEntry?.subcase_price || 0;
   const pcPrice = pEntry?.piece_price || 0;

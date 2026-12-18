@@ -1,8 +1,35 @@
 import { useState, useEffect } from 'react';
-import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
+import { collection, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from '../contexts/AuthContext';
 import { get, set } from 'idb-keyval';
+
+export interface AgeingStatusOption {
+  label: string;
+  color: string;
+}
+
+export interface AgeingOptionsConfig {
+  sources: string[];
+  statuses: AgeingStatusOption[];
+}
+
+export const DEFAULT_AGEING_OPTIONS: AgeingOptionsConfig = {
+  sources: [
+    'Warehouse',
+    'Trade Return',
+    'Van Return',
+    'Plant Delivery',
+    'Branch Transfer'
+  ],
+  statuses: [
+    { label: 'For Push', color: '#3b82f6' },
+    { label: 'For Promo/Discount', color: '#f59e0b' },
+    { label: 'For Pull-Out', color: '#fb923c' },
+    { label: 'For Disposal/B.O.', color: '#ef4444' },
+    { label: 'Sold/Cleared', color: '#10b981' }
+  ]
+};
 
 export interface AgeingRow {
   branch: string;
@@ -17,9 +44,44 @@ export interface AgeingRow {
   days_to_go: number | string;
   idl: string | number;
   timestamp?: string;
-  source?: string;
+  source?: string; // 'System' | 'Manual'
+  stock_source?: string;
+  status?: string;
+  remarks?: string;
   _is_new_or_edited?: boolean;
 }
+
+export const useAgeingOptions = () => {
+  const { currentUser } = useAuth();
+  const [options, setOptions] = useState<AgeingOptionsConfig>(DEFAULT_AGEING_OPTIONS);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const unsub = onSnapshot(
+      doc(db, 'settings', 'ageing_options'),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          setOptions({
+            sources: Array.isArray(d.sources) ? d.sources : DEFAULT_AGEING_OPTIONS.sources,
+            statuses: Array.isArray(d.statuses) ? d.statuses : DEFAULT_AGEING_OPTIONS.statuses
+          });
+        } else {
+          setOptions(DEFAULT_AGEING_OPTIONS);
+        }
+        setLoading(false);
+      },
+      (err) => {
+        console.error('Error loading Ageing dropdown options:', err);
+        setLoading(false);
+      }
+    );
+    return () => unsub();
+  }, [currentUser]);
+
+  return { options, loading };
+};
 
 export const useAgeingData = () => {
   const { currentUser } = useAuth();
@@ -36,7 +98,7 @@ export const useAgeingData = () => {
       const ageingDate = globalData?.ageingReportDate || '';
       setReportDate(ageingDate);
 
-      const cacheKey = 'ageing_data_cache_v4';
+      const cacheKey = 'ageing_data_cache_v5';
       const cachedData = await get(cacheKey);
       const cachedUpload = await get('ageing_lastUpload');
       const recalculateDaysToGo = (items: AgeingRow[]) => {
@@ -123,7 +185,10 @@ export const useAgeingData = () => {
               days_to_go: daysToGo,
               idl: getValue(['idl']),
               timestamp: r.timestamp || '',
-              source: r.source || ''
+              source: r.source || '',
+              stock_source: String(r.stock_source ?? getValue(['stock_source', 'stocksource']) ?? '').trim(),
+              status: String(r.status ?? getValue(['status']) ?? '').trim(),
+              remarks: String(r.remarks ?? getValue(['remarks', 'remark', 'notes']) ?? '').trim()
             });
           });
         }

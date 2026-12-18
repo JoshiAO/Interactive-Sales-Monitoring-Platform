@@ -347,7 +347,8 @@ const DataManagement: React.FC = () => {
 
             ssrRows.forEach(row => {
               const meta = tmoMeta[row.product_code];
-              const valuation = computeSsrValuation(row, priceMap, meta?.parent_sku);
+              const effectiveParentSku = meta?.type === 'TRADEDEALS' ? meta.parent_sku : undefined;
+              const valuation = computeSsrValuation(row, priceMap, effectiveParentSku);
               const needsDescFallback = !masterCodes.has(row.product_code) && !meta;
 
               const tuple: SsrCompactTuple = needsDescFallback && row.product_description
@@ -1792,9 +1793,50 @@ const DataManagement: React.FC = () => {
 
           // === AGEING REPORT UPLOAD ===
           else if (category === 'Ageing Report') {
-            setProgress({ step: 'Clearing old Ageing data...', current: 0, total: 100 });
-            // Clear existing ageing_data docs
+            setProgress({ step: 'Preserving Source, Status & Remarks...', current: 0, total: 100 });
+            const getAgeingVal = (row: any, keys: string[]) => {
+              const rowKeys = Object.keys(row || {});
+              for (const pk of keys) {
+                const nk = pk.toLowerCase().replace(/[^a-z0-9]/g, '');
+                const match = rowKeys.find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === nk);
+                if (match && row[match] !== undefined && row[match] !== null) return row[match];
+              }
+              return '';
+            };
+            const fmtAgeingDate = (val: any) => {
+              if (!val) return '';
+              if (typeof val === 'number') {
+                return new Date((val - 25569) * 86400 * 1000).toISOString().split('T')[0];
+              }
+              return String(val).trim();
+            };
+            const buildAgeingKey = (row: any) => {
+              const br = String(getAgeingVal(row, ['branch']) || '').trim().toUpperCase();
+              const code = String(getAgeingVal(row, ['item_code', 'itemcode', 'productcode']) || '').trim();
+              const exp = fmtAgeingDate(getAgeingVal(row, ['expiry_date', 'expirydate', 'expdate']));
+              return `${br}__${code}__${exp}`;
+            };
+
+            // Read existing ageing_data to carry over Source, Status, and Remarks
             const oldAgeingSnap = await getDocs(collection(db, 'ageing_data'));
+            const preservedMeta: Record<string, { stock_source: string; status: string; remarks: string }> = {};
+            oldAgeingSnap.forEach(d => {
+              const data = d.data();
+              if (!data.rows) return;
+              try {
+                const parsedOld = JSON.parse(data.rows);
+                parsedOld.forEach((oldRow: any) => {
+                  const stock_source = String(oldRow.stock_source || '').trim();
+                  const status = String(oldRow.status || '').trim();
+                  const remarks = String(oldRow.remarks || '').trim();
+                  if (stock_source || status || remarks) {
+                    preservedMeta[buildAgeingKey(oldRow)] = { stock_source, status, remarks };
+                  }
+                });
+              } catch { /* ignore */ }
+            });
+
+            setProgress({ step: 'Clearing old Ageing data...', current: 10, total: 100 });
             const clearBatch = writeBatch(db);
             oldAgeingSnap.forEach(d => clearBatch.delete(d.ref));
             await clearBatch.commit();
@@ -1804,8 +1846,16 @@ const DataManagement: React.FC = () => {
             for (let i = 0; i < json.length; i += CHUNK_SIZE) {
               const chunk = json.slice(i, i + CHUNK_SIZE).map((r: any) => {
                 const parsed = JSON.parse(JSON.stringify(r));
+                const prev = preservedMeta[buildAgeingKey(parsed)];
+                const excelStockSource = String(getAgeingVal(parsed, ['stock_source', 'stocksource']) || '').trim();
+                const excelStatus = String(getAgeingVal(parsed, ['status']) || '').trim();
+                const excelRemarks = String(getAgeingVal(parsed, ['remarks', 'remark', 'notes']) || '').trim();
+
                 parsed.timestamp = cobDate;
                 parsed.source = 'System';
+                parsed.stock_source = excelStockSource || prev?.stock_source || '';
+                parsed.status = excelStatus || prev?.status || '';
+                parsed.remarks = excelRemarks || prev?.remarks || '';
                 return parsed;
               });
               const chunkIndex = Math.floor(i / CHUNK_SIZE);
