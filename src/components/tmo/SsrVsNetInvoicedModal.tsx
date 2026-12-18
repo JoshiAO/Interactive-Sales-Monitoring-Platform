@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ComposedChart, Area, Line, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip,
   Legend, ResponsiveContainer, ReferenceLine
@@ -22,7 +22,7 @@ interface SsrVsNetInvoicedModalProps {
   ssrDailyTrend: SsrDailyPoint[];
   ssrDailyByBranch?: Record<string, Record<string, TmoPillarDailyTuple>>;
   dailyNetInvoicedAll: TmoDailyNetInvPoint[];
-  dailyNetInvoicedScoped: TmoDailyNetInvPoint[];
+  dailyNetInvByBranch?: Record<string, Record<string, TmoPillarDailyTuple>>;
   selectedBranch: string;
   hideValuation: boolean;
 }
@@ -102,29 +102,70 @@ export const SsrVsNetInvoicedModal: React.FC<SsrVsNetInvoicedModalProps> = ({
   ssrDailyTrend,
   ssrDailyByBranch,
   dailyNetInvoicedAll,
-  dailyNetInvoicedScoped,
+  dailyNetInvByBranch,
   selectedBranch,
   hideValuation
 }) => {
   const [mode, setMode] = useState<CompareMode>('cumulative');
   const [pillar, setPillar] = useState<PillarFilter>('ALL');
   const [unit, setUnit] = useState<UnitMode>('cs');
+  const [modalBranch, setModalBranch] = useState<string>(selectedBranch || 'all');
+
+  useEffect(() => {
+    if (isOpen) {
+      setModalBranch(selectedBranch || 'all');
+    }
+  }, [isOpen, selectedBranch]);
 
   const effectiveUnit: UnitMode = hideValuation ? 'cs' : unit;
 
-  // Check if per-branch daily SSR exists for the currently selected branch
-  const useBranchScopedSsr = useMemo(() => {
-    if (selectedBranch === 'all' || !ssrDailyByBranch?.[selectedBranch]) return false;
-    return Object.keys(ssrDailyByBranch[selectedBranch]).length >= 1;
-  }, [selectedBranch, ssrDailyByBranch]);
+  const availableBranches = useMemo(() => {
+    const s = new Set<string>();
+    Object.keys(ssrDailyByBranch || {}).forEach(b => s.add(b));
+    Object.keys(dailyNetInvByBranch || {}).forEach(b => s.add(b));
+    return Array.from(s).sort();
+  }, [ssrDailyByBranch, dailyNetInvByBranch]);
 
-  const effectiveNetInvSeries = useBranchScopedSsr ? dailyNetInvoicedScoped : dailyNetInvoicedAll;
-  const scopeLabel = useBranchScopedSsr ? `Branch: ${selectedBranch}` : 'All Branches (Combined)';
+  // Check if per-branch daily SSR exists for the currently chosen modal branch
+  const useBranchScopedSsr = useMemo(() => {
+    if (modalBranch === 'all' || !ssrDailyByBranch?.[modalBranch]) return false;
+    return Object.keys(ssrDailyByBranch[modalBranch]).length >= 1;
+  }, [modalBranch, ssrDailyByBranch]);
+
+  const effectiveNetInvSeries: TmoDailyNetInvPoint[] = useMemo(() => {
+    if (useBranchScopedSsr && dailyNetInvByBranch?.[modalBranch]) {
+      const dict = dailyNetInvByBranch[modalBranch];
+      return Object.keys(dict)
+        .sort((a, b) => a.localeCompare(b))
+        .map(date => {
+          const arr = dict[date] || [0, 0, 0, 0, 0, 0, 0, 0];
+          const promoCs = Number(arr[0]) || 0;
+          const promoVal = Number(arr[1]) || 0;
+          const npdCs = Number(arr[2]) || 0;
+          const npdVal = Number(arr[3]) || 0;
+          const tdCs = Number(arr[4]) || 0;
+          const tdVal = Number(arr[5]) || 0;
+          const priceOffCs = Number(arr[6]) || 0;
+          const priceOffVal = Number(arr[7]) || 0;
+          return {
+            date,
+            label: date.length >= 10 ? date.slice(5) : date,
+            promoCs, promoVal, npdCs, npdVal, tdCs, tdVal, priceOffCs, priceOffVal,
+            totalCs: promoCs + npdCs + tdCs + priceOffCs,
+            totalVal: promoVal + npdVal + tdVal + priceOffVal,
+            cumPromoCs: 0, cumPromoVal: 0, cumNpdCs: 0, cumNpdVal: 0,
+            cumTdCs: 0, cumTdVal: 0, cumPriceOffCs: 0, cumPriceOffVal: 0,
+            cumTotalCs: 0, cumTotalVal: 0
+          };
+        });
+    }
+    return dailyNetInvoicedAll;
+  }, [useBranchScopedSsr, modalBranch, dailyNetInvByBranch, dailyNetInvoicedAll]);
 
   // Align SSR snapshot dates with Net Invoiced, rolling weekend/in-between invoice dates into the next SSR snapshot
   const alignedData: AlignedPoint[] = useMemo(() => {
     const ssrPoints: Array<{ date: string; label: string; value: number }> = useBranchScopedSsr
-      ? Object.entries(ssrDailyByBranch![selectedBranch])
+      ? Object.entries(ssrDailyByBranch![modalBranch])
           .sort(([a], [b]) => a.localeCompare(b))
           .map(([date, tuple]) => ({
             date,
@@ -185,7 +226,7 @@ export const SsrVsNetInvoicedModal: React.FC<SsrVsNetInvoicedModalProps> = ({
         isBaseline: idx === 0
       };
     });
-  }, [ssrDailyTrend, ssrDailyByBranch, useBranchScopedSsr, selectedBranch, effectiveNetInvSeries, pillar, effectiveUnit]);
+  }, [ssrDailyTrend, ssrDailyByBranch, useBranchScopedSsr, modalBranch, effectiveNetInvSeries, pillar, effectiveUnit]);
 
   const hasNetInvData = effectiveNetInvSeries.length > 0;
   const firstPoint = alignedData[0];
@@ -306,8 +347,8 @@ export const SsrVsNetInvoicedModal: React.FC<SsrVsNetInvoicedModalProps> = ({
             })}
           </div>
 
-          {/* Unit Toggle & Scope Pill */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {/* Unit Toggle & Branch Scope Selector */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             {!hideValuation && (
               <div style={{ display: 'inline-flex', background: 'rgba(0,0,0,0.3)', borderRadius: '8px', padding: '3px', border: '1px solid var(--border)' }}>
                 {([
@@ -334,18 +375,30 @@ export const SsrVsNetInvoicedModal: React.FC<SsrVsNetInvoicedModalProps> = ({
                 ))}
               </div>
             )}
-            <span style={{
-              fontSize: '11px',
-              fontWeight: 600,
-              padding: '4px 9px',
-              borderRadius: '12px',
-              background: 'rgba(255,255,255,0.06)',
-              color: 'var(--text-muted)',
-              border: '1px solid var(--border)',
-              whiteSpace: 'nowrap'
-            }}>
-              {scopeLabel}
-            </span>
+            <div style={{ display: 'inline-flex', background: 'rgba(0,0,0,0.3)', borderRadius: '8px', padding: '3px', border: '1px solid var(--border)' }}>
+              {['all', ...availableBranches].map(br => {
+                const active = modalBranch === br;
+                return (
+                  <button
+                    key={br}
+                    type="button"
+                    onClick={() => setModalBranch(br)}
+                    style={{
+                      padding: '5px 9px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: '11px',
+                      fontWeight: active ? 600 : 500,
+                      background: active ? 'rgba(59,130,246,0.28)' : 'transparent',
+                      color: active ? '#fff' : 'var(--text-muted)'
+                    }}
+                  >
+                    {br === 'all' ? 'All' : br}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -365,8 +418,8 @@ export const SsrVsNetInvoicedModal: React.FC<SsrVsNetInvoicedModalProps> = ({
           </div>
         )}
 
-        {/* Branch note when global branch slicer is active but older SSR dates are combined */}
-        {selectedBranch !== 'all' && !useBranchScopedSsr && alignedData.length > 0 && (
+        {/* Branch partial history note */}
+        {modalBranch !== 'all' && alignedData.length > 0 && alignedData.length < ssrDailyTrend.length && (
           <div style={{
             display: 'flex', alignItems: 'center', gap: '8px',
             padding: '8px 12px', borderRadius: '8px',
@@ -376,7 +429,7 @@ export const SsrVsNetInvoicedModal: React.FC<SsrVsNetInvoicedModalProps> = ({
           }}>
             <Layers size={14} style={{ flexShrink: 0 }} />
             <span>
-              Existing SSR daily snapshots for this month are stored at combined level, so both SSR and Net Invoiced are shown for <strong>All Branches</strong> to keep the comparison apples-to-apples. Future SSR uploads will also track {selectedBranch} separately.
+              <strong>{modalBranch}</strong> currently has <strong>{alignedData.length} of {ssrDailyTrend.length}</strong> SSR dates (BOM + branch-tracked uploads). Switch to <strong>All</strong> above to view all {ssrDailyTrend.length} daily points, or re-upload earlier SSR files to backfill {modalBranch}&apos;s mid-month days.
             </span>
           </div>
         )}
@@ -476,8 +529,12 @@ export const SsrVsNetInvoicedModal: React.FC<SsrVsNetInvoicedModalProps> = ({
           </div>
 
           {alignedData.length === 0 ? (
-            <div style={{ height: '260px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+            <div style={{ height: '260px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '13px', textAlign: 'center', padding: '0 16px' }}>
               Upload BOM &amp; Daily SSR in Data Management → Transactional Data to compare against Net Invoiced.
+            </div>
+          ) : mode === 'daily' && alignedData.length < 2 ? (
+            <div style={{ height: '260px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '13px', textAlign: 'center', padding: '0 16px' }}>
+              Daily Movement needs at least 2 SSR snapshot dates{modalBranch !== 'all' ? ` for ${modalBranch}` : ''}. Switch to <strong>Cumulative MTD</strong> or <strong>All</strong> branches above.
             </div>
           ) : (
             <div style={{ width: '100%', height: '280px' }}>

@@ -23,6 +23,7 @@ interface TmoOverviewTabProps {
   ssrDailyByBranch?: Record<string, Record<string, TmoPillarDailyTuple>>;
   dailyNetInvoiced: TmoDailyNetInvPoint[];
   dailyNetInvoicedAll: TmoDailyNetInvPoint[];
+  dailyNetInvByBranch?: Record<string, Record<string, TmoPillarDailyTuple>>;
   selectedBranch: string;
   soldByBranchSku: Record<string, number>;
   hideValuation: boolean;
@@ -53,6 +54,7 @@ export const TmoOverviewTab: React.FC<TmoOverviewTabProps> = ({
   ssrDailyByBranch,
   dailyNetInvoiced,
   dailyNetInvoicedAll,
+  dailyNetInvByBranch,
   selectedBranch,
   soldByBranchSku,
   hideValuation,
@@ -63,6 +65,33 @@ export const TmoOverviewTab: React.FC<TmoOverviewTabProps> = ({
   const [dailyCurveMode, setDailyCurveMode] = useState<'ssr' | 'netinv'>('ssr');
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [alertTab, setAlertTab] = useState<'zero_move' | 'low_stock' | 'returns' | 'expiry' | 'variance'>('zero_move');
+
+  // Branch-aware SSR daily curve so selecting KNE/KEA updates the Overview depletion curve immediately
+  const effectiveSsrDailyTrend = useMemo(() => {
+    if (selectedBranch !== 'all' && ssrDailyByBranch?.[selectedBranch]) {
+      const entries = Object.entries(ssrDailyByBranch[selectedBranch]).sort(([a], [b]) => a.localeCompare(b));
+      if (entries.length > 0) {
+        return entries.map(([date, tuple]) => ({
+          date,
+          label: date.length >= 10 ? date.slice(5) : date,
+          promoCs: tuple[0] || 0,
+          promoVal: tuple[1] || 0,
+          npdCs: tuple[2] || 0,
+          npdVal: tuple[3] || 0,
+          tdCs: tuple[4] || 0,
+          tdVal: tuple[5] || 0,
+          priceOffCs: tuple[6] || 0,
+          priceOffVal: tuple[7] || 0
+        }));
+      }
+    }
+    return dailyTrend;
+  }, [selectedBranch, ssrDailyByBranch, dailyTrend]);
+
+  const isPartialBranchSsr =
+    selectedBranch !== 'all' &&
+    effectiveSsrDailyTrend.length > 0 &&
+    dailyTrend.length > effectiveSsrDailyTrend.length;
 
   // TMO SSR totals
   const tmoSsrSummary = useMemo(() => {
@@ -387,11 +416,11 @@ export const TmoOverviewTab: React.FC<TmoOverviewTabProps> = ({
         </div>
 
         <div className="glass-panel" style={{ padding: '18px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isPartialBranchSsr && dailyCurveMode === 'ssr' ? '6px' : '12px', flexWrap: 'wrap', gap: '8px' }}>
             <h4 style={{ margin: 0, fontSize: '14px', color: 'var(--text-main)' }}>
               {dailyCurveMode === 'ssr'
-                ? 'Daily TMO Stock Depletion Curve (Cases)'
-                : `Daily MTD Net Invoiced Curve (${chartMetric === 'stt' ? '₱' : 'Cases'})`}
+                ? `Daily TMO Stock Depletion Curve (${selectedBranch === 'all' ? 'Cases' : `${selectedBranch} · Cases`})`
+                : `Daily MTD Net Invoiced Curve (${selectedBranch === 'all' ? '' : `${selectedBranch} · `}${chartMetric === 'stt' ? '₱' : 'Cases'})`}
             </h4>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
               <div style={{
@@ -451,15 +480,21 @@ export const TmoOverviewTab: React.FC<TmoOverviewTabProps> = ({
             </div>
           </div>
 
+          {isPartialBranchSsr && dailyCurveMode === 'ssr' && (
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px' }}>
+              Showing {effectiveSsrDailyTrend.length} of {dailyTrend.length} dates for <strong>{selectedBranch}</strong> (BOM + branch-tracked uploads). Future daily SSR uploads automatically track {selectedBranch} daily.
+            </div>
+          )}
+
           {dailyCurveMode === 'ssr' ? (
-            dailyTrend.length === 0 ? (
+            effectiveSsrDailyTrend.length === 0 ? (
               <div style={{ height: '240px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '13px', textAlign: 'center', padding: '0 16px' }}>
                 Upload BOM &amp; Daily SSR in Data Management → Transactional Data to track daily inventory burn-down.
               </div>
             ) : (
               <div style={{ width: '100%', height: '240px' }}>
                 <ResponsiveContainer>
-                  <AreaChart data={dailyTrend}>
+                  <AreaChart data={effectiveSsrDailyTrend}>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                     <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} />
                     <YAxis stroke="#94a3b8" fontSize={11} />
@@ -468,10 +503,10 @@ export const TmoOverviewTab: React.FC<TmoOverviewTabProps> = ({
                       formatter={(val: any) => `${Number(val).toLocaleString()} cs`}
                     />
                     <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Area type="monotone" dataKey="promoCs" name="Promo CS" stroke="#fb923c" fill="rgba(251,146,60,0.2)" />
-                    <Area type="monotone" dataKey="npdCs" name="NPD CS" stroke="#10b981" fill="rgba(16,185,129,0.2)" />
-                    <Area type="monotone" dataKey="tdCs" name="Trade Deals CS" stroke="#a855f7" fill="rgba(168,85,247,0.2)" />
-                    <Area type="monotone" dataKey="priceOffCs" name="Price Off CS" stroke="#06b6d4" fill="rgba(6,182,212,0.2)" />
+                    <Area type="monotone" dataKey="promoCs" name="Promo CS" stroke="#fb923c" fill="rgba(251,146,60,0.2)" dot={{ r: effectiveSsrDailyTrend.length <= 3 ? 4 : 0 }} />
+                    <Area type="monotone" dataKey="npdCs" name="NPD CS" stroke="#10b981" fill="rgba(16,185,129,0.2)" dot={{ r: effectiveSsrDailyTrend.length <= 3 ? 4 : 0 }} />
+                    <Area type="monotone" dataKey="tdCs" name="Trade Deals CS" stroke="#a855f7" fill="rgba(168,85,247,0.2)" dot={{ r: effectiveSsrDailyTrend.length <= 3 ? 4 : 0 }} />
+                    <Area type="monotone" dataKey="priceOffCs" name="Price Off CS" stroke="#06b6d4" fill="rgba(6,182,212,0.2)" dot={{ r: effectiveSsrDailyTrend.length <= 3 ? 4 : 0 }} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -824,7 +859,7 @@ export const TmoOverviewTab: React.FC<TmoOverviewTabProps> = ({
           ssrDailyTrend={dailyTrend}
           ssrDailyByBranch={ssrDailyByBranch}
           dailyNetInvoicedAll={dailyNetInvoicedAll}
-          dailyNetInvoicedScoped={dailyNetInvoiced}
+          dailyNetInvByBranch={dailyNetInvByBranch}
           selectedBranch={selectedBranch}
           hideValuation={hideValuation}
         />

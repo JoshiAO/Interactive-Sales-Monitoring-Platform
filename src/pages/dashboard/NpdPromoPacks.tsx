@@ -39,6 +39,7 @@ const NpdPromoPacks: React.FC = () => {
     cmlUniverse,
     dailyNetInvoiced,
     dailyNetInvoicedAll,
+    dailyNetInvByBranch,
     cobDate,
     activeMonthKey
   } = useTmoData(selectedBranch, selectedTeam);
@@ -295,6 +296,7 @@ const NpdPromoPacks: React.FC = () => {
               ssrDailyByBranch={ssrDailyByBranch}
               dailyNetInvoiced={dailyNetInvoiced}
               dailyNetInvoicedAll={dailyNetInvoicedAll}
+              dailyNetInvByBranch={dailyNetInvByBranch}
               selectedBranch={lockedBranch || selectedBranch}
               soldByBranchSku={soldByBranchSku}
               hideValuation={hideValuation}

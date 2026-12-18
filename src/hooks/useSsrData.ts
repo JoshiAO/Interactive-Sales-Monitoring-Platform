@@ -407,12 +407,72 @@ export const useSsrData = (monthKey: string) => {
       }));
   }, [bundle.dailyMap]);
 
+  // Enrich per-branch daily SSR with BOM, EOM, and live SSR snapshots so KNE/KEA immediately have BOM -> Latest curves
+  const enrichedDailyByBranch = useMemo(() => {
+    const out: Record<string, Record<string, TmoPillarDailyTuple>> = {};
+    Object.entries(bundle.dailyByBranch || {}).forEach(([br, dateMap]) => {
+      out[br] = { ...dateMap };
+    });
+
+    const addMapForDate = (dateStr: string, skuMap: Record<string, SsrMonthlySkuTuple>) => {
+      if (!dateStr || !skuMap || Object.keys(skuMap).length === 0) return;
+      const byBr: Record<string, TmoPillarDailyTuple> = {};
+      Object.entries(skuMap).forEach(([skuKey, tuple]) => {
+        const sep = skuKey.indexOf(':');
+        if (sep === -1) return;
+        const br = skuKey.slice(0, sep).toUpperCase();
+        const code = skuKey.slice(sep + 1);
+        const tmo = bundle.tmoItems[code];
+        if (!tmo || !br) return;
+        const cs = (Number(tuple[0]) || 0) + (Number(tuple[2]) || 0);
+        const val = Number(tuple[4]) || 0;
+        if (!byBr[br]) byBr[br] = [0, 0, 0, 0, 0, 0, 0, 0];
+        const acc = byBr[br];
+        if (tmo.type === 'PROMOPACK') { acc[0] += cs; acc[1] += val; }
+        else if (tmo.type === 'NPD') { acc[2] += cs; acc[3] += val; }
+        else if (tmo.type === 'TRADEDEALS') { acc[4] += cs; acc[5] += val; }
+        else if (tmo.type === 'PRICEOFF') { acc[6] += cs; acc[7] += val; }
+      });
+      Object.entries(byBr).forEach(([br, acc]) => {
+        if (!out[br]) out[br] = {};
+        if (!out[br][dateStr]) {
+          out[br][dateStr] = acc.map(v => Math.round(v * 100) / 100) as TmoPillarDailyTuple;
+        }
+      });
+    };
+
+    addMapForDate(bundle.bomDate, bundle.bomMap);
+    addMapForDate(bundle.eomDate, bundle.eomMap);
+
+    // Ensure current live SSR date is always represented per branch
+    if (bundle.date && rows.length > 0) {
+      const liveByBr: Record<string, TmoPillarDailyTuple> = {};
+      rows.forEach(r => {
+        if (r.tmo_type === 'REGULAR' || !r.branch) return;
+        if (!liveByBr[r.branch]) liveByBr[r.branch] = [0, 0, 0, 0, 0, 0, 0, 0];
+        const acc = liveByBr[r.branch];
+        if (r.tmo_type === 'PROMOPACK') { acc[0] += r.total_cs; acc[1] += r.total_value; }
+        else if (r.tmo_type === 'NPD') { acc[2] += r.total_cs; acc[3] += r.total_value; }
+        else if (r.tmo_type === 'TRADEDEALS') { acc[4] += r.total_cs; acc[5] += r.total_value; }
+        else if (r.tmo_type === 'PRICEOFF') { acc[6] += r.total_cs; acc[7] += r.total_value; }
+      });
+      Object.entries(liveByBr).forEach(([br, acc]) => {
+        if (!out[br]) out[br] = {};
+        if (!out[br][bundle.date]) {
+          out[br][bundle.date] = acc.map(v => Math.round(v * 100) / 100) as TmoPillarDailyTuple;
+        }
+      });
+    }
+
+    return out;
+  }, [bundle.dailyByBranch, bundle.bomDate, bundle.bomMap, bundle.eomDate, bundle.eomMap, bundle.date, bundle.tmoItems, rows]);
+
   return {
     loading: rawLoading || priceLoading || adsLoading || ageingLoading,
     rows,
     ssrByProduct,
     dailyTrend,
-    dailyByBranch: bundle.dailyByBranch,
+    dailyByBranch: enrichedDailyByBranch,
     ssrDate: bundle.date,
     ssrLastTag: bundle.tag,
     bomDate: bundle.bomDate,

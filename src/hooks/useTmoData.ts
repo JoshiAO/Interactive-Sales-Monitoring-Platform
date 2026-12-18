@@ -651,8 +651,15 @@ export const useTmoData = (selectedBranch: string = 'all', selectedTeam: string 
         uba = filteredSalesmen.reduce((sum, s) => sum + s.uba, 0);
       }
 
-      // Scale weekly proportionally only if filtered so charts still reflect scope
-      const ratio = item.stt > 0 ? stt / item.stt : (item.volume > 0 ? volume / item.volume : 0);
+      // Scale weekly proportionally using bounded share [0..1] so returns in one branch never distort another
+      const totalAbsStt = item.salesmen.reduce((s, sm) => s + Math.abs(sm.stt || 0), 0);
+      const scopedAbsStt = filteredSalesmen.reduce((s, sm) => s + Math.abs(sm.stt || 0), 0);
+      const totalAbsVol = item.salesmen.reduce((s, sm) => s + Math.abs(sm.volume || 0), 0);
+      const scopedAbsVol = filteredSalesmen.reduce((s, sm) => s + Math.abs(sm.volume || 0), 0);
+      const rawRatio = totalAbsStt > 0
+        ? scopedAbsStt / totalAbsStt
+        : (totalAbsVol > 0 ? scopedAbsVol / totalAbsVol : 0);
+      const ratio = Math.max(0, Math.min(1, rawRatio));
       const scaledWeekly: Record<string, { stt: number; volume: number; uba: number }> = {};
       if (ratio > 0) {
         Object.entries(item.weekly || {}).forEach(([wk, wv]) => {
