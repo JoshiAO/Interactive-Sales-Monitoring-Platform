@@ -94,6 +94,15 @@ textarea {
   transition: var(--transition);
 }
 
+select {
+  color-scheme: dark;
+}
+
+select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
 input:focus,
 select:focus,
 textarea:focus {

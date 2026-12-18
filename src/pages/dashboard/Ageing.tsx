@@ -425,15 +425,16 @@ const Ageing: React.FC = () => {
                             width: 'auto', minWidth: '130px', maxWidth: '165px', height: '32px', minHeight: '32px',
                             padding: '4px 8px', fontSize: '12px', background: 'rgba(0,0,0,0.28)',
                             border: '1px solid var(--border)', borderRadius: '6px',
-                            color: row.stock_source ? 'var(--text-main)' : 'var(--text-muted)'
+                            color: row.stock_source ? 'var(--text-main)' : 'var(--text-muted)',
+                            colorScheme: 'dark'
                           }}
                         >
-                          <option value="">-- Select --</option>
+                          <option value="" style={{ background: '#0f172a', color: '#94a3b8' }}>-- Select --</option>
                           {row.stock_source && !ageingOptions.sources.includes(row.stock_source) && (
-                            <option value={row.stock_source}>{row.stock_source}</option>
+                            <option value={row.stock_source} style={{ background: '#0f172a', color: '#f8fafc' }}>{row.stock_source}</option>
                           )}
                           {ageingOptions.sources.map(src => (
-                            <option key={src} value={src}>{src}</option>
+                            <option key={src} value={src} style={{ background: '#0f172a', color: '#f8fafc' }}>{src}</option>
                           ))}
                         </select>
                       ) : (
