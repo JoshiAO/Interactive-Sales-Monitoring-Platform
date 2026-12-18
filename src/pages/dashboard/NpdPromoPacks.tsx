@@ -37,6 +37,8 @@ const NpdPromoPacks: React.FC = () => {
     priceOffAnalytics,
     availableBranches,
     cmlUniverse,
+    dailyNetInvoiced,
+    dailyNetInvoicedAll,
     cobDate,
     activeMonthKey
   } = useTmoData(selectedBranch, selectedTeam);
@@ -45,6 +47,7 @@ const NpdPromoPacks: React.FC = () => {
     loading: ssrLoading,
     rows: rawSsrRows,
     dailyTrend,
+    dailyByBranch: ssrDailyByBranch,
     ssrDate,
     ssrLastTag,
     bomDate,
@@ -289,6 +292,10 @@ const NpdPromoPacks: React.FC = () => {
               cmlUniverse={cmlUniverse}
               ssrRows={scopedSsrRows}
               dailyTrend={dailyTrend}
+              ssrDailyByBranch={ssrDailyByBranch}
+              dailyNetInvoiced={dailyNetInvoiced}
+              dailyNetInvoicedAll={dailyNetInvoicedAll}
+              selectedBranch={lockedBranch || selectedBranch}
               soldByBranchSku={soldByBranchSku}
               hideValuation={hideValuation}
               canViewSsr={canViewSsr}

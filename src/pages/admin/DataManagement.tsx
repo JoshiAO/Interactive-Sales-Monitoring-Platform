@@ -16,6 +16,7 @@ import {
   type SsrCompactTuple,
   type SsrMonthlySkuTuple,
   type SsrDailyTrendTuple,
+  type TmoPillarDailyTuple,
   type SimplePriceEntry,
   type TmoPillarType
 } from '../../utils/tmoParsers';
@@ -343,6 +344,7 @@ const DataManagement: React.FC = () => {
             let npdCs = 0, npdVal = 0;
             let tdCs = 0, tdVal = 0;
             let poCs = 0, poVal = 0;
+            const branchPillarSsr: Record<string, TmoPillarDailyTuple> = {};
 
             const inStockTmoKeys = new Set<string>();
 
@@ -390,10 +392,12 @@ const DataManagement: React.FC = () => {
               }
 
               if (meta) {
-                if (meta.type === 'PROMOPACK') { promoCs += rowTotalCs; promoVal += valuation.totalValue; }
-                else if (meta.type === 'NPD') { npdCs += rowTotalCs; npdVal += valuation.totalValue; }
-                else if (meta.type === 'TRADEDEALS') { tdCs += rowTotalCs; tdVal += valuation.totalValue; }
-                else if (meta.type === 'PRICEOFF') { poCs += rowTotalCs; poVal += valuation.totalValue; }
+                if (!branchPillarSsr[row.branch]) branchPillarSsr[row.branch] = [0, 0, 0, 0, 0, 0, 0, 0];
+                const bp = branchPillarSsr[row.branch];
+                if (meta.type === 'PROMOPACK') { promoCs += rowTotalCs; promoVal += valuation.totalValue; bp[0] += rowTotalCs; bp[1] += valuation.totalValue; }
+                else if (meta.type === 'NPD') { npdCs += rowTotalCs; npdVal += valuation.totalValue; bp[2] += rowTotalCs; bp[3] += valuation.totalValue; }
+                else if (meta.type === 'TRADEDEALS') { tdCs += rowTotalCs; tdVal += valuation.totalValue; bp[4] += rowTotalCs; bp[5] += valuation.totalValue; }
+                else if (meta.type === 'PRICEOFF') { poCs += rowTotalCs; poVal += valuation.totalValue; bp[6] += rowTotalCs; bp[7] += valuation.totalValue; }
 
                 if (row.on_hand_cs > 0 || row.on_hand_scs > 0 || row.on_hand_pc > 0) {
                   inStockTmoKeys.add(skuKey);
@@ -428,6 +432,14 @@ const DataManagement: React.FC = () => {
               Math.round(poCs * 100) / 100, Math.round(poVal * 100) / 100
             ];
 
+            const dailyByBranchMap: Record<string, Record<string, TmoPillarDailyTuple>> = { ...(existingMonthly.daily_by_branch || {}) };
+            Object.entries(branchPillarSsr).forEach(([br, tuple]) => {
+              dailyByBranchMap[br] = {
+                ...(dailyByBranchMap[br] || {}),
+                [cobDate]: tuple.map(v => Math.round(v * 100) / 100) as TmoPillarDailyTuple
+              };
+            });
+
             // Update TMO stock availability counters (only increment once per unique upload date)
             const availDays: string[] = Array.isArray(existingMonthly.avail_days) ? [...existingMonthly.avail_days] : [];
             let availHits: Record<string, number> = {};
@@ -445,6 +457,7 @@ const DataManagement: React.FC = () => {
             const monthlyPayload: Record<string, any> = {
               month: monthKey,
               daily: dailyMap,
+              daily_by_branch: dailyByBranchMap,
               avail_days: availDays,
               avail_hits: JSON.stringify(availHits),
               pruned: false,
@@ -1343,6 +1356,36 @@ const DataManagement: React.FC = () => {
                   }
                 };
 
+                // Compact daily TMO Net Invoiced accumulators (~2 KB total in tmo_summary/current)
+                const dailyTmoNetInv: Record<string, TmoPillarDailyTuple> = {};
+                const dailyTmoNetInvByBranch: Record<string, Record<string, TmoPillarDailyTuple>> = {};
+                const parseTmoRowDate = (rawVal: any): string => {
+                  if (!rawVal) return '';
+                  if (typeof rawVal === 'number') {
+                    const dt = new Date(Math.round((rawVal - 25569) * 86400 * 1000));
+                    return isNaN(dt.getTime()) ? '' : dt.toISOString().split('T')[0];
+                  }
+                  const str = String(rawVal).trim();
+                  const isoMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+                  if (isoMatch) {
+                    return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+                  }
+                  const usMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+                  if (usMatch) {
+                    return `${usMatch[3]}-${usMatch[1].padStart(2, '0')}-${usMatch[2].padStart(2, '0')}`;
+                  }
+                  const dt = new Date(str);
+                  return isNaN(dt.getTime()) ? '' : dt.toISOString().split('T')[0];
+                };
+                const addToDailyTuple = (dict: Record<string, TmoPillarDailyTuple>, dtStr: string, pillar: TmoPillarType, vol: number, val: number) => {
+                  if (!dict[dtStr]) dict[dtStr] = [0, 0, 0, 0, 0, 0, 0, 0];
+                  const t = dict[dtStr];
+                  if (pillar === 'PROMOPACK') { t[0] += vol; t[1] += val; }
+                  else if (pillar === 'NPD') { t[2] += vol; t[3] += val; }
+                  else if (pillar === 'TRADEDEALS') { t[4] += vol; t[5] += val; }
+                  else if (pillar === 'PRICEOFF') { t[6] += vol; t[7] += val; }
+                };
+
                 json.forEach((row: any) => {
                   const prodCode = String(row['Product Code'] || row['Item Code'] || '').trim();
                   const info = npdItemMap[prodCode];
@@ -1374,6 +1417,18 @@ const DataManagement: React.FC = () => {
                     const csPrice = priceEntry?.case_price || 0;
                     effectiveValue = volume * csPrice;
                     usedFreeGoodsCalc = true;
+                  }
+
+                  // Accumulate daily TMO Net Invoiced for SSR vs Net Invoiced curve
+                  const rowInvoiceDate = parseTmoRowDate(
+                    row['Date'] || row['Invoice Date'] || row['Posting Date'] || row['Billing Date'] || row['Doc Date'] || row['Transaction Date']
+                  );
+                  if (rowInvoiceDate) {
+                    addToDailyTuple(dailyTmoNetInv, rowInvoiceDate, info.type, volume, effectiveValue);
+                    if (branch && branch !== 'UNKNOWN') {
+                      if (!dailyTmoNetInvByBranch[branch]) dailyTmoNetInvByBranch[branch] = {};
+                      addToDailyTuple(dailyTmoNetInvByBranch[branch], rowInvoiceDate, info.type, volume, effectiveValue);
+                    }
                   }
 
                   const prodAcc = npdMetrics[prodCode];
@@ -1601,6 +1656,17 @@ const DataManagement: React.FC = () => {
                     byCategory: Object.fromEntries(Object.entries(pr.byCategory).map(([k, v]) => [k, serializeBucket(v, isTd)]))
                   };
                 });
+
+                const roundDailyDict = (dict: Record<string, TmoPillarDailyTuple>) =>
+                  Object.fromEntries(
+                    Object.entries(dict)
+                      .sort(([a], [b]) => a.localeCompare(b))
+                      .map(([dt, arr]) => [dt, arr.map(v => Math.round(v * 100) / 100) as TmoPillarDailyTuple])
+                  );
+                summaryPayload.daily = roundDailyDict(dailyTmoNetInv);
+                summaryPayload.dailyByBranch = Object.fromEntries(
+                  Object.entries(dailyTmoNetInvByBranch).map(([br, dict]) => [br, roundDailyDict(dict)])
+                );
 
                 await setDoc(doc(db, 'tmo_summary', 'current'), {
                   data: JSON.stringify(summaryPayload),

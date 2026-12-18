@@ -3,7 +3,34 @@ import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from '../contexts/AuthContext';
 import { get, set } from 'idb-keyval';
-import { normalizeTmoType, type TmoPillarType } from '../utils/tmoParsers';
+import { normalizeTmoType, type TmoPillarType, type TmoPillarDailyTuple } from '../utils/tmoParsers';
+
+export interface TmoDailyNetInvPoint {
+  date: string;
+  label: string;
+  // Daily (non-cumulative) values
+  promoCs: number;
+  promoVal: number;
+  npdCs: number;
+  npdVal: number;
+  tdCs: number;
+  tdVal: number;
+  priceOffCs: number;
+  priceOffVal: number;
+  totalCs: number;
+  totalVal: number;
+  // Cumulative MTD running totals
+  cumPromoCs: number;
+  cumPromoVal: number;
+  cumNpdCs: number;
+  cumNpdVal: number;
+  cumTdCs: number;
+  cumTdVal: number;
+  cumPriceOffCs: number;
+  cumPriceOffVal: number;
+  cumTotalCs: number;
+  cumTotalVal: number;
+}
 
 export interface TmoCustomerEntry {
   code: string;
@@ -95,8 +122,62 @@ interface RawTmoPayload {
   items: TmoItem[];
   teamMap: Record<string, { team: string; service_model: string }>;
   cmlBySalesman: Record<string, { cml: number; branch: string; team: string }>;
+  dailyNetInv: Record<string, TmoPillarDailyTuple>;
+  dailyNetInvByBranch: Record<string, Record<string, TmoPillarDailyTuple>>;
   cobDate: string;
 }
+
+const buildDailyNetInvSeries = (dict: Record<string, TmoPillarDailyTuple> | undefined): TmoDailyNetInvPoint[] => {
+  if (!dict) return [];
+  const dates = Object.keys(dict).sort((a, b) => a.localeCompare(b));
+  let cumPromoCs = 0, cumPromoVal = 0;
+  let cumNpdCs = 0, cumNpdVal = 0;
+  let cumTdCs = 0, cumTdVal = 0;
+  let cumPriceOffCs = 0, cumPriceOffVal = 0;
+
+  return dates.map(date => {
+    const arr = dict[date] || [0, 0, 0, 0, 0, 0, 0, 0];
+    const promoCs = Number(arr[0]) || 0;
+    const promoVal = Number(arr[1]) || 0;
+    const npdCs = Number(arr[2]) || 0;
+    const npdVal = Number(arr[3]) || 0;
+    const tdCs = Number(arr[4]) || 0;
+    const tdVal = Number(arr[5]) || 0;
+    const priceOffCs = Number(arr[6]) || 0;
+    const priceOffVal = Number(arr[7]) || 0;
+    const totalCs = promoCs + npdCs + tdCs + priceOffCs;
+    const totalVal = promoVal + npdVal + tdVal + priceOffVal;
+
+    cumPromoCs += promoCs;
+    cumPromoVal += promoVal;
+    cumNpdCs += npdCs;
+    cumNpdVal += npdVal;
+    cumTdCs += tdCs;
+    cumTdVal += tdVal;
+    cumPriceOffCs += priceOffCs;
+    cumPriceOffVal += priceOffVal;
+
+    return {
+      date,
+      label: date.length >= 10 ? date.slice(5) : date,
+      promoCs, promoVal,
+      npdCs, npdVal,
+      tdCs, tdVal,
+      priceOffCs, priceOffVal,
+      totalCs, totalVal,
+      cumPromoCs: Math.round(cumPromoCs * 100) / 100,
+      cumPromoVal: Math.round(cumPromoVal * 100) / 100,
+      cumNpdCs: Math.round(cumNpdCs * 100) / 100,
+      cumNpdVal: Math.round(cumNpdVal * 100) / 100,
+      cumTdCs: Math.round(cumTdCs * 100) / 100,
+      cumTdVal: Math.round(cumTdVal * 100) / 100,
+      cumPriceOffCs: Math.round(cumPriceOffCs * 100) / 100,
+      cumPriceOffVal: Math.round(cumPriceOffVal * 100) / 100,
+      cumTotalCs: Math.round((cumPromoCs + cumNpdCs + cumTdCs + cumPriceOffCs) * 100) / 100,
+      cumTotalVal: Math.round((cumPromoVal + cumNpdVal + cumTdVal + cumPriceOffVal) * 100) / 100
+    };
+  });
+};
 
 const isCustomerBuying = (stt: number, volume: number, isTradeDeal: boolean) =>
   isTradeDeal ? (volume > 0 || stt >= 1) : stt >= 1;
@@ -372,6 +453,8 @@ export const useTmoData = (selectedBranch: string = 'all', selectedTeam: string 
     items: [],
     teamMap: {},
     cmlBySalesman: {},
+    dailyNetInv: {},
+    dailyNetInvByBranch: {},
     cobDate: new Date().toISOString().split('T')[0]
   });
 
@@ -386,9 +469,9 @@ export const useTmoData = (selectedBranch: string = 'all', selectedTeam: string 
         const cobDate = globalData?.cobDate || new Date().toISOString().split('T')[0];
 
         const monthTag = selectedMonth || 'current';
-        const cacheKey = `tmo_data_cache_v1_${monthTag}`;
+        const cacheKey = `tmo_data_cache_v2_${monthTag}`;
         const cachedPayload = await get(cacheKey);
-        const cachedUpload = await get(`tmo_data_upload_${monthTag}`);
+        const cachedUpload = await get(`tmo_data_upload_v2_${monthTag}`);
 
         if (cachedPayload && (monthTag !== 'current' || cachedUpload === lastDataUpload)) {
           setRaw(cachedPayload);
@@ -396,17 +479,37 @@ export const useTmoData = (selectedBranch: string = 'all', selectedTeam: string 
           return;
         }
 
-        // Fetch team reference, metrics collection, and CML summary
+        // Fetch team reference, metrics collection, CML summary, and compact tmo_summary (for daily Net Inv)
         const isSnapshot = monthTag !== 'current';
-        const [teamSnap, metricsSnap, summarySnap] = await Promise.all([
+        const [teamSnap, metricsSnap, summarySnap, tmoSummarySnap] = await Promise.all([
           isSnapshot ? getDoc(doc(db, 'snapshots', monthTag)) : getDoc(doc(db, 'reference_team_service', 'all')),
           getDocs(
             isSnapshot
               ? collection(db, 'snapshots', monthTag, 'npd_promopack_metrics')
               : collection(db, 'npd_promopack_metrics')
           ),
-          isSnapshot ? Promise.resolve(null) : getDoc(doc(db, 'dashboard_metrics_summary', 'all'))
+          isSnapshot ? Promise.resolve(null) : getDoc(doc(db, 'dashboard_metrics_summary', 'all')),
+          isSnapshot ? Promise.resolve(null) : getDoc(doc(db, 'tmo_summary', 'current'))
         ]);
+
+        let dailyNetInv: Record<string, TmoPillarDailyTuple> = {};
+        let dailyNetInvByBranch: Record<string, Record<string, TmoPillarDailyTuple>> = {};
+        const rawTmoSummary = isSnapshot
+          ? (teamSnap.exists() ? teamSnap.data().tmo_summary : null)
+          : (tmoSummarySnap && tmoSummarySnap.exists() ? tmoSummarySnap.data() : null);
+        if (rawTmoSummary?.data) {
+          try {
+            const parsedSummary = JSON.parse(rawTmoSummary.data);
+            if (parsedSummary.daily && typeof parsedSummary.daily === 'object') {
+              dailyNetInv = parsedSummary.daily;
+            }
+            if (parsedSummary.dailyByBranch && typeof parsedSummary.dailyByBranch === 'object') {
+              dailyNetInvByBranch = parsedSummary.dailyByBranch;
+            }
+          } catch {
+            // ignore malformed summary JSON
+          }
+        }
 
         const teamMap: Record<string, { team: string; service_model: string }> = {};
         const rawTeamObj = isSnapshot
@@ -487,9 +590,9 @@ export const useTmoData = (selectedBranch: string = 'all', selectedTeam: string 
           });
         });
 
-        const payload: RawTmoPayload = { items, teamMap, cmlBySalesman, cobDate };
+        const payload: RawTmoPayload = { items, teamMap, cmlBySalesman, dailyNetInv, dailyNetInvByBranch, cobDate };
         await set(cacheKey, payload);
-        await set(`tmo_data_upload_${monthTag}`, lastDataUpload);
+        await set(`tmo_data_upload_v2_${monthTag}`, lastDataUpload);
         setRaw(payload);
       } catch (err) {
         console.error('Error fetching Trade Marketing data:', err);
@@ -613,6 +716,18 @@ export const useTmoData = (selectedBranch: string = 'all', selectedTeam: string 
   const tradeDealAnalytics = useMemo(() => buildPillarAnalytics(scopedItems, 'TRADEDEALS'), [scopedItems]);
   const priceOffAnalytics = useMemo(() => buildPillarAnalytics(scopedItems, 'PRICEOFF'), [scopedItems]);
 
+  const dailyNetInvoicedAll = useMemo(
+    () => buildDailyNetInvSeries(raw.dailyNetInv),
+    [raw.dailyNetInv]
+  );
+
+  const dailyNetInvoiced = useMemo(() => {
+    if (selectedBranch !== 'all' && raw.dailyNetInvByBranch?.[selectedBranch]) {
+      return buildDailyNetInvSeries(raw.dailyNetInvByBranch[selectedBranch]);
+    }
+    return dailyNetInvoicedAll;
+  }, [raw.dailyNetInvByBranch, selectedBranch, dailyNetInvoicedAll]);
+
   const activeMonthKey = selectedMonth && selectedMonth !== 'current'
     ? selectedMonth
     : raw.cobDate.substring(0, 7);
@@ -627,6 +742,9 @@ export const useTmoData = (selectedBranch: string = 'all', selectedTeam: string 
     priceOffAnalytics,
     availableBranches,
     cmlUniverse,
+    dailyNetInvoiced,
+    dailyNetInvoicedAll,
+    dailyNetInvByBranch: raw.dailyNetInvByBranch,
     cobDate: raw.cobDate,
     activeMonthKey
   };

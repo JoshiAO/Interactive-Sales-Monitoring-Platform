@@ -13,6 +13,7 @@ import {
   type SsrCompactTuple,
   type SsrMonthlySkuTuple,
   type SsrDailyTrendTuple,
+  type TmoPillarDailyTuple,
   type SsrUploadTag,
   type TmoPillarType
 } from '../utils/tmoParsers';
@@ -82,6 +83,7 @@ interface RawSsrBundle {
   bomMap: Record<string, SsrMonthlySkuTuple>;
   eomMap: Record<string, SsrMonthlySkuTuple>;
   dailyMap: Record<string, SsrDailyTrendTuple>;
+  dailyByBranch: Record<string, Record<string, TmoPillarDailyTuple>>;
   availDays: string[];
   availHits: Record<string, number>;
   masterMap: Record<string, [string, string]>;
@@ -97,6 +99,7 @@ const emptyBundle: RawSsrBundle = {
   bomMap: {},
   eomMap: {},
   dailyMap: {},
+  dailyByBranch: {},
   availDays: [],
   availHits: {},
   masterMap: {},
@@ -134,9 +137,9 @@ export const useSsrData = (monthKey: string) => {
         const lastRefUpload = globalData?.lastReferenceUpload || 0;
         const stamp = `${lastSsrUpload}_${lastRefUpload}_${selectedMonth || 'current'}`;
 
-        const cacheKey = `ssr_bundle_v1_${monthKey}`;
+        const cacheKey = `ssr_bundle_v2_${monthKey}`;
         const cachedData = await get(cacheKey);
-        const cachedStamp = await get(`ssr_bundle_stamp_${monthKey}`);
+        const cachedStamp = await get(`ssr_bundle_stamp_v2_${monthKey}`);
 
         if (cachedData && cachedStamp === stamp) {
           setBundle(cachedData);
@@ -169,6 +172,7 @@ export const useSsrData = (monthKey: string) => {
         let bomMap: Record<string, SsrMonthlySkuTuple> = {};
         let eomMap: Record<string, SsrMonthlySkuTuple> = {};
         let dailyMap: Record<string, SsrDailyTrendTuple> = {};
+        let dailyByBranch: Record<string, Record<string, TmoPillarDailyTuple>> = {};
         let availDays: string[] = [];
         let availHits: Record<string, number> = {};
 
@@ -177,6 +181,7 @@ export const useSsrData = (monthKey: string) => {
           bomDate = String(md.bom_date || '');
           eomDate = String(md.eom_date || '');
           dailyMap = md.daily || {};
+          dailyByBranch = md.daily_by_branch || {};
           availDays = Array.isArray(md.avail_days) ? md.avail_days : [];
           if (md.bom) { try { bomMap = JSON.parse(md.bom); } catch { bomMap = {}; } }
           if (md.eom) { try { eomMap = JSON.parse(md.eom); } catch { eomMap = {}; } }
@@ -214,10 +219,10 @@ export const useSsrData = (monthKey: string) => {
         });
 
         const nextBundle: RawSsrBundle = {
-          date, tag, tuples, bomDate, eomDate, bomMap, eomMap, dailyMap, availDays, availHits, masterMap, tmoItems
+          date, tag, tuples, bomDate, eomDate, bomMap, eomMap, dailyMap, dailyByBranch, availDays, availHits, masterMap, tmoItems
         };
         await set(cacheKey, nextBundle);
-        await set(`ssr_bundle_stamp_${monthKey}`, stamp);
+        await set(`ssr_bundle_stamp_v2_${monthKey}`, stamp);
         setBundle(nextBundle);
       } catch (err) {
         console.error('Error fetching SSR data:', err);
@@ -407,6 +412,7 @@ export const useSsrData = (monthKey: string) => {
     rows,
     ssrByProduct,
     dailyTrend,
+    dailyByBranch: bundle.dailyByBranch,
     ssrDate: bundle.date,
     ssrLastTag: bundle.tag,
     bomDate: bundle.bomDate,

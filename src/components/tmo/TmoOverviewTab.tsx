@@ -4,10 +4,12 @@ import {
   LineChart, Line, AreaChart, Area, PieChart, Pie, Cell
 } from 'recharts';
 import {
-  Package, Sparkles, Gift, Tag, Boxes, AlertTriangle, TrendingDown, Clock, RefreshCw, ShieldAlert
+  Package, Sparkles, Gift, Tag, Boxes, AlertTriangle, TrendingDown, Clock, RefreshCw, ShieldAlert, Scale
 } from 'lucide-react';
-import type { PillarAnalytics, TmoItem } from '../../hooks/useTmoData';
+import type { PillarAnalytics, TmoItem, TmoDailyNetInvPoint } from '../../hooks/useTmoData';
 import type { SsrEnrichedRow, SsrDailyPoint } from '../../hooks/useSsrData';
+import type { TmoPillarDailyTuple } from '../../utils/tmoParsers';
+import { SsrVsNetInvoicedModal } from './SsrVsNetInvoicedModal';
 
 interface TmoOverviewTabProps {
   allAnalytics: PillarAnalytics;
@@ -18,6 +20,10 @@ interface TmoOverviewTabProps {
   cmlUniverse: number;
   ssrRows: SsrEnrichedRow[];
   dailyTrend: SsrDailyPoint[];
+  ssrDailyByBranch?: Record<string, Record<string, TmoPillarDailyTuple>>;
+  dailyNetInvoiced: TmoDailyNetInvPoint[];
+  dailyNetInvoicedAll: TmoDailyNetInvPoint[];
+  selectedBranch: string;
   soldByBranchSku: Record<string, number>;
   hideValuation: boolean;
   canViewSsr: boolean;
@@ -44,12 +50,18 @@ export const TmoOverviewTab: React.FC<TmoOverviewTabProps> = ({
   cmlUniverse,
   ssrRows,
   dailyTrend,
+  ssrDailyByBranch,
+  dailyNetInvoiced,
+  dailyNetInvoicedAll,
+  selectedBranch,
   soldByBranchSku,
   hideValuation,
   canViewSsr,
   onJumpToTab
 }) => {
   const [chartMetric, setChartMetric] = useState<'stt' | 'volume' | 'uba'>('stt');
+  const [dailyCurveMode, setDailyCurveMode] = useState<'ssr' | 'netinv'>('ssr');
+  const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [alertTab, setAlertTab] = useState<'zero_move' | 'low_stock' | 'returns' | 'expiry' | 'variance'>('zero_move');
 
   // TMO SSR totals
@@ -375,32 +387,148 @@ export const TmoOverviewTab: React.FC<TmoOverviewTabProps> = ({
         </div>
 
         <div className="glass-panel" style={{ padding: '18px' }}>
-          <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', color: 'var(--text-main)' }}>
-            Daily TMO Stock Depletion Curve (Cases)
-          </h4>
-          {dailyTrend.length === 0 ? (
-            <div style={{ height: '240px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '13px', textAlign: 'center', padding: '0 16px' }}>
-              Upload BOM & Daily SSR in Data Management → Transactional Data to track daily inventory burn-down.
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+            <h4 style={{ margin: 0, fontSize: '14px', color: 'var(--text-main)' }}>
+              {dailyCurveMode === 'ssr'
+                ? 'Daily TMO Stock Depletion Curve (Cases)'
+                : `Daily MTD Net Invoiced Curve (${chartMetric === 'stt' ? '₱' : 'Cases'})`}
+            </h4>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <div style={{
+                display: 'inline-flex',
+                background: 'rgba(0,0,0,0.28)',
+                borderRadius: '14px',
+                padding: '2px',
+                border: '1px solid var(--border)'
+              }}>
+                {([
+                  { id: 'ssr', label: 'SSR Stock' },
+                  { id: 'netinv', label: 'MTD Net Inv.' }
+                ] as const).map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDailyCurveMode(opt.id)}
+                    style={{
+                      padding: '3px 9px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: '11px',
+                      fontWeight: dailyCurveMode === opt.id ? 600 : 500,
+                      background: dailyCurveMode === opt.id ? 'var(--accent-primary)' : 'transparent',
+                      color: dailyCurveMode === opt.id ? '#fff' : 'var(--text-muted)',
+                      transition: 'all 0.15s'
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {canViewSsr && (
+                <button
+                  type="button"
+                  onClick={() => setIsCompareModalOpen(true)}
+                  title="Compare Daily SSR Stock Depletion vs. MTD Net Invoiced"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 10px',
+                    borderRadius: '14px',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    border: '1px solid rgba(59, 130, 246, 0.45)',
+                    background: 'rgba(59, 130, 246, 0.14)',
+                    color: '#93c5fd',
+                    transition: 'all 0.15s'
+                  }}
+                >
+                  <Scale size={12} /> vs Net Inv.
+                </button>
+              )}
             </div>
+          </div>
+
+          {dailyCurveMode === 'ssr' ? (
+            dailyTrend.length === 0 ? (
+              <div style={{ height: '240px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '13px', textAlign: 'center', padding: '0 16px' }}>
+                Upload BOM &amp; Daily SSR in Data Management → Transactional Data to track daily inventory burn-down.
+              </div>
+            ) : (
+              <div style={{ width: '100%', height: '240px' }}>
+                <ResponsiveContainer>
+                  <AreaChart data={dailyTrend}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                    <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} />
+                    <YAxis stroke="#94a3b8" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '8px', fontSize: '12px' }}
+                      formatter={(val: any) => `${Number(val).toLocaleString()} cs`}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
+                    <Area type="monotone" dataKey="promoCs" name="Promo CS" stroke="#fb923c" fill="rgba(251,146,60,0.2)" />
+                    <Area type="monotone" dataKey="npdCs" name="NPD CS" stroke="#10b981" fill="rgba(16,185,129,0.2)" />
+                    <Area type="monotone" dataKey="tdCs" name="Trade Deals CS" stroke="#a855f7" fill="rgba(168,85,247,0.2)" />
+                    <Area type="monotone" dataKey="priceOffCs" name="Price Off CS" stroke="#06b6d4" fill="rgba(6,182,212,0.2)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )
           ) : (
-            <div style={{ width: '100%', height: '240px' }}>
-              <ResponsiveContainer>
-                <AreaChart data={dailyTrend}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                  <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} />
-                  <YAxis stroke="#94a3b8" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '8px', fontSize: '12px' }}
-                    formatter={(val: any) => `${Number(val).toLocaleString()} cs`}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Area type="monotone" dataKey="promoCs" name="Promo CS" stroke="#fb923c" fill="rgba(251,146,60,0.2)" />
-                  <Area type="monotone" dataKey="npdCs" name="NPD CS" stroke="#10b981" fill="rgba(16,185,129,0.2)" />
-                  <Area type="monotone" dataKey="tdCs" name="Trade Deals CS" stroke="#a855f7" fill="rgba(168,85,247,0.2)" />
-                  <Area type="monotone" dataKey="priceOffCs" name="Price Off CS" stroke="#06b6d4" fill="rgba(6,182,212,0.2)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+            dailyNetInvoiced.length === 0 ? (
+              <div style={{ height: '240px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '13px', textAlign: 'center', padding: '0 16px' }}>
+                Re-upload your latest Net Invoiced file in Data Management → Transactional Data to populate the daily MTD Net Invoiced curve.
+              </div>
+            ) : (
+              <div style={{ width: '100%', height: '240px' }}>
+                <ResponsiveContainer>
+                  <AreaChart data={dailyNetInvoiced}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                    <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} />
+                    <YAxis
+                      stroke="#94a3b8"
+                      fontSize={11}
+                      tickFormatter={v => chartMetric === 'stt' ? formatCompact(v) : Number(v).toLocaleString()}
+                    />
+                    <Tooltip
+                      contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '8px', fontSize: '12px' }}
+                      formatter={(val: any) => chartMetric === 'stt' ? formatPeso(Number(val)) : `${Number(val).toLocaleString(undefined, { maximumFractionDigits: 1 })} cs`}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
+                    <Area
+                      type="monotone"
+                      dataKey={chartMetric === 'stt' ? 'cumPromoVal' : 'cumPromoCs'}
+                      name={chartMetric === 'stt' ? 'Promo MTD (₱)' : 'Promo MTD (CS)'}
+                      stroke="#fb923c"
+                      fill="rgba(251,146,60,0.2)"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey={chartMetric === 'stt' ? 'cumNpdVal' : 'cumNpdCs'}
+                      name={chartMetric === 'stt' ? 'NPD MTD (₱)' : 'NPD MTD (CS)'}
+                      stroke="#10b981"
+                      fill="rgba(16,185,129,0.2)"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey={chartMetric === 'stt' ? 'cumTdVal' : 'cumTdCs'}
+                      name={chartMetric === 'stt' ? 'Trade Deals MTD (₱)' : 'Trade Deals MTD (CS)'}
+                      stroke="#a855f7"
+                      fill="rgba(168,85,247,0.2)"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey={chartMetric === 'stt' ? 'cumPriceOffVal' : 'cumPriceOffCs'}
+                      name={chartMetric === 'stt' ? 'Price Off MTD (₱)' : 'Price Off MTD (CS)'}
+                      stroke="#06b6d4"
+                      fill="rgba(6,182,212,0.2)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )
           )}
         </div>
       </div>
@@ -688,6 +816,19 @@ export const TmoOverviewTab: React.FC<TmoOverviewTabProps> = ({
           )}
         </div>
       </div>
+      {/* SSR vs MTD Net Invoiced Comparison Modal */}
+      {canViewSsr && (
+        <SsrVsNetInvoicedModal
+          isOpen={isCompareModalOpen}
+          onClose={() => setIsCompareModalOpen(false)}
+          ssrDailyTrend={dailyTrend}
+          ssrDailyByBranch={ssrDailyByBranch}
+          dailyNetInvoicedAll={dailyNetInvoicedAll}
+          dailyNetInvoicedScoped={dailyNetInvoiced}
+          selectedBranch={selectedBranch}
+          hideValuation={hideValuation}
+        />
+      )}
     </div>
   );
 };

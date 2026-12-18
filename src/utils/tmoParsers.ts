@@ -47,6 +47,15 @@ export type SsrDailyTrendTuple = [
   number?, number?
 ];
 
+// Compact daily TMO pillar tuple per "YYYY-MM-DD":
+// [promoCs, promoVal, npdCs, npdVal, tdCs, tdVal, priceOffCs, priceOffVal]
+export type TmoPillarDailyTuple = [
+  number, number,
+  number, number,
+  number, number,
+  number, number
+];
+
 export interface SimplePriceEntry {
   case_price: number;
   subcase_price: number;
