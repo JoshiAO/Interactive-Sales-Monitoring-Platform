@@ -19,6 +19,7 @@ import {
   type SimplePriceEntry,
   type TmoPillarType
 } from '../../utils/tmoParsers';
+import { appendQtyHistory, type QtyHistoryEntry } from '../../hooks/useAgeingData';
 
 const TABS = ['Transactional Data', 'Inventory Related', 'Targets', 'References', 'Incentives Program', 'System Settings', 'UI Settings'];
 
@@ -1817,21 +1818,36 @@ const DataManagement: React.FC = () => {
               return `${br}__${code}__${exp}`;
             };
 
-            // Read existing ageing_data to carry over Source, Status, and Remarks
+            // Read existing ageing_data to carry over Source, Status, Remarks & Qty History
             const oldAgeingSnap = await getDocs(collection(db, 'ageing_data'));
-            const preservedMeta: Record<string, { stock_source: string; status: string; remarks: string }> = {};
+            const preservedMeta: Record<string, {
+              stock_source: string;
+              status: string;
+              remarks: string;
+              qty_history?: QtyHistoryEntry[];
+              prev_qty: number;
+              prev_uom: string;
+              prev_date: string;
+              prev_source: string;
+            }> = {};
             oldAgeingSnap.forEach(d => {
               const data = d.data();
               if (!data.rows) return;
               try {
                 const parsedOld = JSON.parse(data.rows);
                 parsedOld.forEach((oldRow: any) => {
-                  const stock_source = String(oldRow.stock_source || '').trim();
-                  const status = String(oldRow.status || '').trim();
-                  const remarks = String(oldRow.remarks || '').trim();
-                  if (stock_source || status || remarks) {
-                    preservedMeta[buildAgeingKey(oldRow)] = { stock_source, status, remarks };
-                  }
+                  const key = buildAgeingKey(oldRow);
+                  if (!key || key === '____') return;
+                  preservedMeta[key] = {
+                    stock_source: String(oldRow.stock_source || '').trim(),
+                    status: String(oldRow.status || '').trim(),
+                    remarks: String(oldRow.remarks || '').trim(),
+                    qty_history: Array.isArray(oldRow.qty_history) ? oldRow.qty_history : undefined,
+                    prev_qty: parseFloat(getAgeingVal(oldRow, ['qty', 'quantity']) || 0) || 0,
+                    prev_uom: String(getAgeingVal(oldRow, ['uom', 'unit']) || '').trim(),
+                    prev_date: String(oldRow.timestamp || '').trim(),
+                    prev_source: String(oldRow.source || 'System')
+                  };
                 });
               } catch { /* ignore */ }
             });
@@ -1841,26 +1857,43 @@ const DataManagement: React.FC = () => {
             oldAgeingSnap.forEach(d => clearBatch.delete(d.ref));
             await clearBatch.commit();
 
+            // Filter out blank trailing/formula rows that lack both Item Code and Description
+            const validAgeingRows = json.filter((r: any) => {
+              const code = String(getAgeingVal(r, ['item_code', 'itemcode', 'productcode']) || '').trim();
+              const desc = String(getAgeingVal(r, ['item_description', 'itemdescription', 'description', 'productdescription']) || '').trim();
+              return Boolean(code || desc);
+            });
+
             // Write new data in chunks of 200 rows per doc
             const CHUNK_SIZE = 200;
-            for (let i = 0; i < json.length; i += CHUNK_SIZE) {
-              const chunk = json.slice(i, i + CHUNK_SIZE).map((r: any) => {
+            for (let i = 0; i < validAgeingRows.length; i += CHUNK_SIZE) {
+              const chunk = validAgeingRows.slice(i, i + CHUNK_SIZE).map((r: any) => {
                 const parsed = JSON.parse(JSON.stringify(r));
                 const prev = preservedMeta[buildAgeingKey(parsed)];
                 const excelStockSource = String(getAgeingVal(parsed, ['stock_source', 'stocksource']) || '').trim();
                 const excelStatus = String(getAgeingVal(parsed, ['status']) || '').trim();
                 const excelRemarks = String(getAgeingVal(parsed, ['remarks', 'remark', 'notes']) || '').trim();
+                const newQty = parseFloat(getAgeingVal(parsed, ['qty', 'quantity']) || 0) || 0;
+                const newUom = String(getAgeingVal(parsed, ['uom', 'unit']) || '').trim();
 
                 parsed.timestamp = cobDate;
                 parsed.source = 'System';
                 parsed.stock_source = excelStockSource || prev?.stock_source || '';
                 parsed.status = excelStatus || prev?.status || '';
                 parsed.remarks = excelRemarks || prev?.remarks || '';
+                parsed.qty_history = appendQtyHistory(
+                  prev?.qty_history,
+                  prev ? { date: prev.prev_date, qty: prev.prev_qty, uom: prev.prev_uom, source: prev.prev_source } : null,
+                  cobDate,
+                  newQty,
+                  newUom,
+                  'S'
+                );
                 return parsed;
               });
               const chunkIndex = Math.floor(i / CHUNK_SIZE);
               await setDoc(doc(collection(db, 'ageing_data'), `chunk_${chunkIndex}`), { rows: JSON.stringify(chunk) });
-              setProgress({ step: 'Uploading Ageing data...', current: Math.min(i + CHUNK_SIZE, json.length), total: json.length });
+              setProgress({ step: 'Uploading Ageing data...', current: Math.min(i + CHUNK_SIZE, validAgeingRows.length), total: validAgeingRows.length });
             }
             await setDoc(doc(db, 'settings', 'global'), { ageingReportDate: cobDate, lastAgeingUpload: Date.now() }, { merge: true });
           }

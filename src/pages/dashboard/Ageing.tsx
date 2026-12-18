@@ -1,10 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Loader2, ChevronUp, ChevronDown, ChevronsUpDown, Edit2, Trash2, Plus, Upload, X, Download, Settings, MessageSquareText } from 'lucide-react';
-import { useAgeingData, useAgeingOptions, type AgeingRow } from '../../hooks/useAgeingData';
+import { Search, Loader2, ChevronUp, ChevronDown, ChevronsUpDown, Edit2, Trash2, Plus, Upload, X, Download, Settings, MessageSquareText, History } from 'lucide-react';
+import { useAgeingData, useAgeingOptions, appendQtyHistory, type AgeingRow } from '../../hooks/useAgeingData';
 import { useAuth } from '../../contexts/AuthContext';
 import AgeingItemModal from '../../components/ageing/AgeingItemModal';
 import { AgeingOptionsModal } from '../../components/ageing/AgeingOptionsModal';
 import { AgeingRemarksModal } from '../../components/ageing/AgeingRemarksModal';
+import { AgeingHistoryModal } from '../../components/ageing/AgeingHistoryModal';
 import { collection, writeBatch, doc, getDocs, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import * as XLSX from 'xlsx';
@@ -52,6 +53,7 @@ const Ageing: React.FC = () => {
   const [editingItem, setEditingItem] = useState<{row: AgeingRow, originalIndex: number} | null>(null);
   const [isOptionsModalOpen, setIsOptionsModalOpen] = useState(false);
   const [remarksModalTarget, setRemarksModalTarget] = useState<{ row: AgeingRow; originalIndex: number } | null>(null);
+  const [historyModalRow, setHistoryModalRow] = useState<AgeingRow | null>(null);
 
   const statusColorMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -183,14 +185,24 @@ const Ageing: React.FC = () => {
 
   const handleSaveModal = (item: AgeingRow) => {
     const newRows = [...localRows];
-    // Use the current date if the item is edited, while preserving stock_source, status & remarks
+    // Use the current date if the item is edited, while preserving stock_source, status, remarks & qty_history
+    const todayStr = new Date().toISOString().split('T')[0];
     const existing = editingItem ? newRows[editingItem.originalIndex] : null;
+    const nextHistory = appendQtyHistory(
+      existing?.qty_history,
+      existing ? { date: existing.timestamp, qty: existing.qty, uom: existing.uom, source: existing.source } : null,
+      todayStr,
+      Number(item.qty) || 0,
+      item.uom || '',
+      'M'
+    );
     const editedItem = {
       ...item,
       stock_source: item.stock_source ?? existing?.stock_source ?? '',
       status: item.status ?? existing?.status ?? '',
       remarks: item.remarks ?? existing?.remarks ?? '',
-      timestamp: new Date().toISOString().split('T')[0],
+      qty_history: nextHistory,
+      timestamp: todayStr,
       source: 'Manual',
       _is_new_or_edited: true
     };
@@ -234,24 +246,31 @@ const Ageing: React.FC = () => {
   };
 
   const handleExport = () => {
-    const exportData = localRows.map(r => ({
-      branch: r.branch,
-      category: r.category,
-      item_code: r.item_code,
-      item_description: r.item_description,
-      ads: r.ads,
-      production_date: r.production_date,
-      expiry_date: r.expiry_date,
-      qty: r.qty,
-      uom: r.uom,
-      days_to_go: r.days_to_go,
-      idl: r.idl,
-      timestamp: r.timestamp || '-',
-      entry_source: r.source || '-',
-      source: r.stock_source || '',
-      status: r.status || '',
-      remarks: r.remarks || ''
-    }));
+    const exportData = localRows.map(r => {
+      const hist = Array.isArray(r.qty_history) ? r.qty_history : [];
+      const prevQty = hist.length >= 2 ? Number(hist[hist.length - 2][1]) : '';
+      const qtyMove = hist.length >= 2 ? (r.qty - Number(hist[hist.length - 2][1])) : '';
+      return {
+        branch: r.branch,
+        category: r.category,
+        item_code: r.item_code,
+        item_description: r.item_description,
+        ads: r.ads,
+        production_date: r.production_date,
+        expiry_date: r.expiry_date,
+        qty: r.qty,
+        prev_qty: prevQty,
+        qty_movement: qtyMove,
+        uom: r.uom,
+        days_to_go: r.days_to_go,
+        idl: r.idl,
+        timestamp: r.timestamp || '-',
+        entry_source: r.source || '-',
+        source: r.stock_source || '',
+        status: r.status || '',
+        remarks: r.remarks || ''
+      };
+    });
 
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
@@ -280,7 +299,13 @@ const Ageing: React.FC = () => {
             <button onClick={handleExport} style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', padding: '2px' }} title="Export to Excel">
               <Download size={14} />
             </button>
-            {role === 'admin' && (
+            <AgeingHistoryModal
+        isOpen={!!historyModalRow}
+        onClose={() => setHistoryModalRow(null)}
+        row={historyModalRow}
+      />
+
+      {role === 'admin' && (
               <button
                 onClick={() => setIsOptionsModalOpen(true)}
                 style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '2px' }}
@@ -389,7 +414,48 @@ const Ageing: React.FC = () => {
                     <td style={{ padding: '10px 14px', whiteSpace: 'nowrap', color: row.days_to_go === 'Expired' ? 'var(--accent-danger)' : (row.days_to_go as number) <= 30 ? 'var(--accent-danger)' : (row.days_to_go as number) <= 60 ? '#fb923c' : 'inherit' }}>
                       {row.expiry_date}
                     </td>
-                    <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 600 }}>{row.qty.toLocaleString()}</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {(() => {
+                        const hist = Array.isArray(row.qty_history) ? row.qty_history : [];
+                        const hasDelta = hist.length >= 2;
+                        const delta = hasDelta ? (Number(hist[hist.length - 1][1]) - Number(hist[hist.length - 2][1])) : null;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setHistoryModalRow(row)}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              padding: '3px 6px',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              color: 'var(--text-main)',
+                              fontWeight: 600,
+                              fontVariantNumeric: 'tabular-nums'
+                            }}
+                            title="Click to view quantity movement history"
+                          >
+                            <span>{row.qty.toLocaleString()}</span>
+                            {delta !== null && (
+                              <span style={{
+                                fontSize: '10px',
+                                fontWeight: 700,
+                                padding: '1px 6px',
+                                borderRadius: '8px',
+                                background: delta < 0 ? 'rgba(16, 185, 129, 0.16)' : delta > 0 ? 'rgba(245, 158, 11, 0.18)' : 'rgba(255, 255, 255, 0.06)',
+                                color: delta < 0 ? '#34d399' : delta > 0 ? '#fbbf24' : 'var(--text-muted)'
+                              }}>
+                                {delta < 0 ? `↓${delta}` : delta > 0 ? `↑+${delta}` : '=0'}
+                              </span>
+                            )}
+                            <History size={12} style={{ opacity: hasDelta ? 0.8 : 0.35, color: hasDelta ? 'var(--accent-primary)' : 'var(--text-muted)' }} />
+                          </button>
+                        );
+                      })()}
+                    </td>
                     <td style={{ padding: '10px 14px' }}>{row.uom}</td>
                     <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, color: row.days_to_go === 'Expired' ? 'var(--accent-danger)' : (row.days_to_go as number) <= 30 ? '#fb923c' : 'var(--accent-success)' }}>
                       {row.days_to_go}
@@ -566,6 +632,12 @@ const Ageing: React.FC = () => {
             handleInlineFieldChange(remarksModalTarget.originalIndex, 'remarks', remarks);
           }
         }}
+      />
+
+      <AgeingHistoryModal
+        isOpen={!!historyModalRow}
+        onClose={() => setHistoryModalRow(null)}
+        row={historyModalRow}
       />
 
       {role === 'admin' && (

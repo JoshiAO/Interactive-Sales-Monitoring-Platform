@@ -14,6 +14,47 @@ export interface AgeingOptionsConfig {
   statuses: AgeingStatusOption[];
 }
 
+// Compact tuple: [date (YYYY-MM-DD), qty, uom, origin ('S' = System upload, 'M' = Manual edit)]
+export type QtyHistoryEntry = [string, number, string, 'S' | 'M'];
+
+const MAX_QTY_HISTORY = 15;
+
+export const appendQtyHistory = (
+  existingHistory: QtyHistoryEntry[] | undefined,
+  prevSnapshot: { date?: string; qty?: number; uom?: string; source?: string } | null,
+  newDate: string,
+  newQty: number,
+  newUom: string,
+  origin: 'S' | 'M'
+): QtyHistoryEntry[] => {
+  const history: QtyHistoryEntry[] = Array.isArray(existingHistory)
+    ? existingHistory.filter(e => Array.isArray(e) && e.length >= 3).map(e => [
+        String(e[0] || ''),
+        Number(e[1]) || 0,
+        String(e[2] || ''),
+        (e[3] === 'M' ? 'M' : 'S') as 'S' | 'M'
+      ])
+    : [];
+
+  // Seed baseline from previous row if history wasn't tracked yet
+  if (history.length === 0 && prevSnapshot && prevSnapshot.qty !== undefined) {
+    const prevDate = String(prevSnapshot.date || '').trim() || 'Previous';
+    const prevOrigin: 'S' | 'M' = prevSnapshot.source === 'Manual' ? 'M' : 'S';
+    history.push([prevDate, Number(prevSnapshot.qty) || 0, String(prevSnapshot.uom || newUom || ''), prevOrigin]);
+  }
+
+  const safeDate = newDate || new Date().toISOString().split('T')[0];
+  const last = history[history.length - 1];
+  if (last && last[0] === safeDate && last[3] === origin) {
+    // Same date & same origin -> update in place to avoid duplicate entries
+    history[history.length - 1] = [safeDate, newQty, newUom, origin];
+  } else {
+    history.push([safeDate, newQty, newUom, origin]);
+  }
+
+  return history.length > MAX_QTY_HISTORY ? history.slice(history.length - MAX_QTY_HISTORY) : history;
+};
+
 export const DEFAULT_AGEING_OPTIONS: AgeingOptionsConfig = {
   sources: [
     'Warehouse',
@@ -48,6 +89,7 @@ export interface AgeingRow {
   stock_source?: string;
   status?: string;
   remarks?: string;
+  qty_history?: QtyHistoryEntry[];
   _is_new_or_edited?: boolean;
 }
 
@@ -98,13 +140,15 @@ export const useAgeingData = () => {
       const ageingDate = globalData?.ageingReportDate || '';
       setReportDate(ageingDate);
 
-      const cacheKey = 'ageing_data_cache_v5';
+      const cacheKey = 'ageing_data_cache_v7';
       const cachedData = await get(cacheKey);
       const cachedUpload = await get('ageing_lastUpload');
       const recalculateDaysToGo = (items: AgeingRow[]) => {
         const now = new Date();
         now.setHours(0, 0, 0, 0);
-        return items.map(item => {
+        return items
+          .filter(item => Boolean(String(item.item_code || '').trim() || String(item.item_description || '').trim()))
+          .map(item => {
           let daysToGo = item.days_to_go;
           if (item.expiry_date) {
             const expiry = new Date(item.expiry_date);
@@ -172,11 +216,17 @@ export const useAgeingData = () => {
               daysToGo = 'Expired';
             }
 
+            const branchVal = String(getValue(['branch']) || '').trim();
+            const itemCodeVal = String(getValue(['item_code', 'itemcode', 'productcode']) || '').trim();
+            const itemDescVal = String(getValue(['item_description', 'itemdescription', 'description', 'productdescription']) || '').trim();
+            // Skip blank trailing/formula rows from Excel
+            if (!itemCodeVal && !itemDescVal) return;
+
             allRows.push({
-              branch: getValue(['branch']),
-              category: getValue(['category']),
-              item_code: getValue(['item_code', 'itemcode', 'productcode']),
-              item_description: getValue(['item_description', 'itemdescription', 'description', 'productdescription']),
+              branch: branchVal,
+              category: String(getValue(['category']) || '').trim(),
+              item_code: itemCodeVal,
+              item_description: itemDescVal,
               ads: parseFloat(getValue(['ads']) || 0),
               production_date: formatExcelDate(getValue(['production_date', 'productiondate', 'proddate', 'mfgdate'])),
               expiry_date: expiryDateStr,
@@ -188,7 +238,8 @@ export const useAgeingData = () => {
               source: r.source || '',
               stock_source: String(r.stock_source ?? getValue(['stock_source', 'stocksource']) ?? '').trim(),
               status: String(r.status ?? getValue(['status']) ?? '').trim(),
-              remarks: String(r.remarks ?? getValue(['remarks', 'remark', 'notes']) ?? '').trim()
+              remarks: String(r.remarks ?? getValue(['remarks', 'remark', 'notes']) ?? '').trim(),
+              qty_history: Array.isArray(r.qty_history) ? r.qty_history : undefined
             });
           });
         }
