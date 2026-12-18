@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { TrendingDown, TrendingUp, Minus } from 'lucide-react';
 import { Modal } from '../ui/Modal';
-import type { AgeingRow, QtyHistoryEntry } from '../../hooks/useAgeingData';
+import { normalizeQtyHistory, type AgeingRow, type QtyHistoryEntry } from '../../hooks/useAgeingData';
 
 interface AgeingHistoryModalProps {
   isOpen: boolean;
@@ -13,8 +13,9 @@ interface AgeingHistoryModalProps {
 export const AgeingHistoryModal: React.FC<AgeingHistoryModalProps> = ({ isOpen, onClose, row }) => {
   const entries = useMemo(() => {
     if (!row) return [];
-    const list: QtyHistoryEntry[] = Array.isArray(row.qty_history) && row.qty_history.length > 0
-      ? row.qty_history
+    const normalized = normalizeQtyHistory(row.qty_history);
+    const list: QtyHistoryEntry[] = normalized.length > 0
+      ? normalized
       : [[row.timestamp || 'Current', row.qty, row.uom || '', row.source === 'Manual' ? 'M' : 'S']];
 
     return list.map((e, idx) => {

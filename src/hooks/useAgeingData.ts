@@ -41,6 +41,28 @@ export type QtyHistoryEntry = [string, number, string, 'S' | 'M'];
 
 const MAX_QTY_HISTORY = 15;
 
+export const normalizeQtyHistory = (rawHistory: QtyHistoryEntry[] | undefined): QtyHistoryEntry[] => {
+  if (!Array.isArray(rawHistory) || rawHistory.length === 0) return [];
+  const merged: QtyHistoryEntry[] = [];
+  rawHistory.forEach(e => {
+    if (!Array.isArray(e) || e.length < 3) return;
+    const entry: QtyHistoryEntry = [
+      String(e[0] || '').trim(),
+      Number(e[1]) || 0,
+      String(e[2] || '').trim(),
+      (e[3] === 'M' ? 'M' : 'S') as 'S' | 'M'
+    ];
+    // Treat same-date entries (Manual Edit or System Upload) as one snapshot — latest update for that date wins
+    const existingIdx = merged.findIndex(m => m[0] === entry[0]);
+    if (existingIdx !== -1) {
+      merged[existingIdx] = entry;
+    } else {
+      merged.push(entry);
+    }
+  });
+  return merged.length > MAX_QTY_HISTORY ? merged.slice(merged.length - MAX_QTY_HISTORY) : merged;
+};
+
 export const appendQtyHistory = (
   existingHistory: QtyHistoryEntry[] | undefined,
   prevSnapshot: { date?: string; qty?: number; uom?: string; source?: string } | null,
@@ -49,29 +71,23 @@ export const appendQtyHistory = (
   newUom: string,
   origin: 'S' | 'M'
 ): QtyHistoryEntry[] => {
-  const history: QtyHistoryEntry[] = Array.isArray(existingHistory)
-    ? existingHistory.filter(e => Array.isArray(e) && e.length >= 3).map(e => [
-        String(e[0] || ''),
-        Number(e[1]) || 0,
-        String(e[2] || ''),
-        (e[3] === 'M' ? 'M' : 'S') as 'S' | 'M'
-      ])
-    : [];
+  const history: QtyHistoryEntry[] = normalizeQtyHistory(existingHistory);
 
   // Seed baseline from previous row if history wasn't tracked yet
   if (history.length === 0 && prevSnapshot && prevSnapshot.qty !== undefined) {
     const prevDate = String(prevSnapshot.date || '').trim() || 'Previous';
     const prevOrigin: 'S' | 'M' = prevSnapshot.source === 'Manual' ? 'M' : 'S';
-    history.push([prevDate, Number(prevSnapshot.qty) || 0, String(prevSnapshot.uom || newUom || ''), prevOrigin]);
+    history.push([prevDate, Number(prevSnapshot.qty) || 0, String(prevSnapshot.uom || newUom || '').trim(), prevOrigin]);
   }
 
-  const safeDate = newDate || new Date().toISOString().split('T')[0];
-  const last = history[history.length - 1];
-  if (last && last[0] === safeDate && last[3] === origin) {
-    // Same date & same origin -> update in place to avoid duplicate entries
-    history[history.length - 1] = [safeDate, newQty, newUom, origin];
+  const safeDate = (newDate || new Date().toISOString().split('T')[0]).trim();
+  const nextEntry: QtyHistoryEntry = [safeDate, newQty, String(newUom || '').trim(), origin];
+  // Merge same-date entries regardless of origin (Manual Edit or System Upload)
+  const sameDateIdx = history.findIndex(e => e[0] === safeDate);
+  if (sameDateIdx !== -1) {
+    history[sameDateIdx] = nextEntry;
   } else {
-    history.push([safeDate, newQty, newUom, origin]);
+    history.push(nextEntry);
   }
 
   return history.length > MAX_QTY_HISTORY ? history.slice(history.length - MAX_QTY_HISTORY) : history;
@@ -173,7 +189,8 @@ export const useAgeingData = () => {
           .filter(item => Boolean(String(item.item_code || '').trim() || String(item.item_description || '').trim()))
           .map(item => ({
             ...item,
-            days_to_go: item.expiry_date ? computeDaysToGo(item.expiry_date) : item.days_to_go
+            days_to_go: item.expiry_date ? computeDaysToGo(item.expiry_date) : item.days_to_go,
+            qty_history: item.qty_history ? normalizeQtyHistory(item.qty_history) : undefined
           }));
       };
 
@@ -236,7 +253,7 @@ export const useAgeingData = () => {
               stock_source: String(r.stock_source ?? getValue(['stock_source', 'stocksource']) ?? '').trim(),
               status: String(r.status ?? getValue(['status']) ?? '').trim(),
               remarks: String(r.remarks ?? getValue(['remarks', 'remark', 'notes']) ?? '').trim(),
-              qty_history: Array.isArray(r.qty_history) ? r.qty_history : undefined,
+              qty_history: Array.isArray(r.qty_history) ? normalizeQtyHistory(r.qty_history) : undefined,
               pending_delete: Boolean(r.pending_delete),
               delete_requested_by: String(r.delete_requested_by || ''),
               delete_requested_at: String(r.delete_requested_at || '')
