@@ -146,7 +146,7 @@ const Home: React.FC = () => {
 
   const canFilterTeams = (role === 'manager' || role === 'admin') && availableTeams.length > 0;
   const showTeamChart = (role === 'manager' || role === 'admin') && data.teamBreakdown.length > 1;
-  const firstName = name ? name.split(' ')[0] : 'Executive';
+  const displayName = name?.trim() || 'Executive';
 
   const handleTeamBarClick = (entry: any) => {
     if (!canFilterTeams || !entry?.team) return;
@@ -159,7 +159,7 @@ const Home: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '18px', flexWrap: 'wrap', gap: '14px' }}>
         <div>
           <div style={{ fontSize: '12px', color: 'var(--accent-primary)', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '4px' }}>
-            {getTimeGreeting()}, {firstName}
+            {getTimeGreeting()}, {displayName}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <h2 style={{ margin: 0, fontSize: '24px' }}>Executive Command Overview</h2>
