@@ -63,6 +63,56 @@ export const SalesTrendChart: React.FC<SalesTrendChartProps> = ({
 
   const hasData = viewMode === 'daily' ? dailySeries.length > 0 : weeklySeries.length > 0;
 
+  const seriesColorMap: Record<string, string> = {
+    cumVal: '#60a5fa',
+    val: '#60a5fa',
+    dailyVal: '#34d399',
+    idealPace: '#fbbf24',
+    weeklyTarget: '#fbbf24'
+  };
+
+  const renderCustomTooltip = ({ active, payload, label }: any) => {
+    if (!active || !payload || payload.length === 0) return null;
+    return (
+      <div
+        className="tabular-nums"
+        style={{
+          backgroundColor: 'rgba(15, 23, 42, 0.97)',
+          border: '1px solid rgba(148, 163, 184, 0.28)',
+          borderRadius: '10px',
+          padding: '10px 13px',
+          fontSize: '12px',
+          boxShadow: '0 12px 32px rgba(0, 0, 0, 0.55)',
+          minWidth: '195px'
+        }}
+      >
+        <div style={{ color: '#f8fafc', fontWeight: 700, marginBottom: '7px', borderBottom: '1px solid rgba(148,163,184,0.14)', paddingBottom: '5px' }}>
+          {label}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+          {payload.map((entry: any, idx: number) => {
+            const key = String(entry.dataKey || '');
+            const color = seriesColorMap[key] || '#f8fafc';
+            const num = Number(entry.value) || 0;
+            const formatted = metricMode === 'net'
+              ? formatPeso(num, 0)
+              : `${num.toLocaleString(undefined, { maximumFractionDigits: 1 })} CS`;
+
+            return (
+              <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color, fontWeight: 600 }}>
+                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: color, flexShrink: 0 }} />
+                  {entry.name}
+                </span>
+                <span style={{ color, fontWeight: 700 }}>{formatted}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="bi-panel" style={{ height: `${height + 76}px`, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <div className="bi-panel-header">
@@ -150,22 +200,7 @@ export const SalesTrendChart: React.FC<SalesTrendChartProps> = ({
                   width={62}
                   tickFormatter={v => metricMode === 'net' ? formatCompactPeso(v) : `${Number(v).toLocaleString()}`}
                 />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: 'rgba(15, 23, 42, 0.96)',
-                    border: '1px solid rgba(148, 163, 184, 0.28)',
-                    borderRadius: '10px',
-                    fontSize: '12px',
-                    color: '#f8fafc'
-                  }}
-                  labelStyle={{ color: '#f8fafc', fontWeight: 700, marginBottom: '4px' }}
-                  itemStyle={{ color: '#e2e8f0' }}
-                  formatter={(value: any, name: any) => {
-                    const num = Number(value) || 0;
-                    const formatted = metricMode === 'net' ? formatPeso(num, 0) : `${num.toLocaleString(undefined, { maximumFractionDigits: 1 })} CS`;
-                    return [formatted, String(name)];
-                  }}
-                />
+                <Tooltip content={renderCustomTooltip} />
                 <Bar
                   name={metricMode === 'net' ? 'Daily Invoiced' : 'Daily Volume'}
                   dataKey="dailyVal"
@@ -205,22 +240,7 @@ export const SalesTrendChart: React.FC<SalesTrendChartProps> = ({
                   width={62}
                   tickFormatter={v => metricMode === 'net' ? formatCompactPeso(v) : `${Number(v).toLocaleString()}`}
                 />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: 'rgba(15, 23, 42, 0.96)',
-                    border: '1px solid rgba(148, 163, 184, 0.28)',
-                    borderRadius: '10px',
-                    fontSize: '12px',
-                    color: '#f8fafc'
-                  }}
-                  labelStyle={{ color: '#f8fafc', fontWeight: 700, marginBottom: '4px' }}
-                  itemStyle={{ color: '#e2e8f0' }}
-                  formatter={(value: any, name: any) => {
-                    const num = Number(value) || 0;
-                    const formatted = metricMode === 'net' ? formatPeso(num, 0) : `${num.toLocaleString(undefined, { maximumFractionDigits: 1 })} CS`;
-                    return [formatted, String(name)];
-                  }}
-                />
+                <Tooltip content={renderCustomTooltip} />
                 <Bar
                   name={metricMode === 'net' ? 'Weekly Net Value' : 'Weekly Volume'}
                   dataKey="val"
