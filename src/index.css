@@ -978,4 +978,438 @@ thead .sticky-col {
   font-weight: 600 !important;
 }
 
+/* ==========================================================================
+   EXECUTIVE BI COMMAND CENTER STYLES
+   ========================================================================== */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.bi-panel {
+  background: linear-gradient(165deg, rgba(30, 41, 59, 0.78) 0%, rgba(15, 23, 42, 0.82) 100%);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.bi-panel:hover {
+  border-color: rgba(59, 130, 246, 0.28);
+}
+
+.bi-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.bi-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+
+.bi-panel-subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.bi-kpi-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+@media (min-width: 1100px) {
+  .bi-kpi-grid-4 {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+}
+
+.bi-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+@media (min-width: 1024px) {
+  .bi-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.bi-grid-12 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+@media (min-width: 1100px) {
+  .bi-grid-12 {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .bi-span-7 { grid-column: span 7; }
+  .bi-span-5 { grid-column: span 5; }
+  .bi-span-8 { grid-column: span 8; }
+  .bi-span-4 { grid-column: span 4; }
+  .bi-span-6 { grid-column: span 6; }
+  .bi-span-12 { grid-column: span 12; }
+}
+
+.bi-progress-track {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  overflow: visible;
+}
+
+.bi-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bi-pace-marker {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  background: #f8fafc;
+  border-radius: 1px;
+  box-shadow: 0 0 6px rgba(248, 250, 252, 0.75);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.bi-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.bi-segment-group {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.bi-segment-btn {
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bi-segment-btn:hover {
+  color: var(--text-main);
+}
+
+.bi-segment-btn.active {
+  background: var(--accent-primary);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.35);
+}
+
+.bi-pacing-bar {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, rgba(30, 41, 59, 0.85) 0%, rgba(15, 23, 42, 0.9) 100%);
+  border: 1px solid rgba(59, 130, 246, 0.22);
+  margin-bottom: 20px;
+}
+
+@media (min-width: 1024px) {
+  .bi-pacing-bar {
+    grid-template-columns: 1.5fr 1fr 1fr 1fr 1fr;
+    align-items: center;
+  }
+}
+
+.bi-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+
+.bi-table th {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: rgba(15, 23, 42, 0.96);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 11px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+  text-align: left;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.bi-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+  color: var(--text-main);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.bi-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.bi-table tbody tr:hover {
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.bi-podium-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 900px) {
+  .bi-podium-grid.two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@keyframes biSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bi-slide-enter {
+  animation: biSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (max-width: 768px) {
+  .bi-panel {
+    padding: 14px;
+  }
+  .bi-pacing-bar {
+    padding: 12px 14px;
+  }
+}
+
+.bi-modal-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+}
+
+.bi-modal-right-col {
+  min-width: 0;
+}
+
+.bi-modal-right-panel {
+  background: rgba(30, 41, 59, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bi-modal-right-scroll {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding-right: 4px;
+  max-height: 440px;
+}
+
+@media (min-width: 920px) {
+  .bi-modal-split {
+    grid-template-columns: 1.08fr 0.92fr;
+    align-items: stretch;
+  }
+  .bi-modal-right-col {
+    position: relative;
+    min-height: 520px;
+  }
+  .bi-modal-right-panel {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+  }
+  .bi-modal-right-scroll {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+}
+
+/* High-contrast Recharts Tooltip text inside BI panels */
+.bi-panel .recharts-default-tooltip {
+  color: #f8fafc !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important;
+}
+
+.bi-panel .recharts-tooltip-label {
+  color: #f8fafc !important;
+  font-weight: 700 !important;
+  margin-bottom: 4px !important;
+}
+
+.bi-panel .recharts-tooltip-item {
+  color: #e2e8f0 !important;
+  font-weight: 500 !important;
+}
+
+.bi-panel .recharts-tooltip-item-value {
+  color: #f8fafc !important;
+  font-weight: 700 !important;
+}
+
+/* ==========================================================================
+   NBA POSTER STAGE CARD (TOP 3 SALESMEN SPOTLIGHT)
+   ========================================================================== */
+.bi-stage-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.bi-stage-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.bi-stage-poster-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.bi-stage-poster-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  opacity: 0.25;
+  transform: translateX(-25%) scale(1.48);
+  transform-origin: center center;
+  filter: saturate(0.55) contrast(1.18) brightness(0.95);
+  -webkit-mask-image: linear-gradient(105deg, rgba(0, 0, 0, 1) 15%, rgba(0, 0, 0, 0.65) 55%, rgba(0, 0, 0, 0) 92%);
+  mask-image: linear-gradient(105deg, rgba(0, 0, 0, 1) 15%, rgba(0, 0, 0, 0.65) 55%, rgba(0, 0, 0, 0) 92%);
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease, filter 0.35s ease;
+}
+
+.bi-stage-card:hover .bi-stage-poster-img {
+  transform: translateX(-22%) scale(1.6);
+  opacity: 0.34;
+  filter: saturate(0.75) contrast(1.22) brightness(1.04);
+}
+
+.bi-stage-poster-tint {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.bi-stage-card-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+/* Lightweight CSS Hover Tooltip Pill */
+.bi-tip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.bi-tip-box {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: 240px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.98);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 30;
+}
+
+.bi-tip-wrap:hover .bi-tip-box {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+
+
 

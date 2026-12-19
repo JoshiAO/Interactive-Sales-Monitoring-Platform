@@ -598,7 +598,10 @@ const DataManagement: React.FC = () => {
                   channels: {},
                   brgy: {},
                   town: {},
-                  customer_weekly_net: {}
+                  customer_weekly_net: {},
+                  drop_keys: new Set<string>(),
+                  daily_sales: {} as Record<string, { net: number; vol: number }>,
+                  weekly_sales: {} as Record<string, { net: number; vol: number }>
                 };
               }
 
@@ -650,6 +653,44 @@ const DataManagement: React.FC = () => {
               m.mtd_volume += volume;
               m.gsr += gsr;
               m.bsr += bsr;
+
+              // Track unique productive drops (unique Invoice No. or Customer + Date when Net Value > 0)
+              if (netValue > 0) {
+                const invNoRaw = row['Invoice No'] || row['Invoice Number'] || row['Invoice_No'] || row['Invoice #'] || row['Document No'] || row['Billing Document'] || row['SI No'] || row['DR No'];
+                if (invNoRaw !== undefined && invNoRaw !== null && String(invNoRaw).trim() !== '') {
+                  m.drop_keys.add(`inv:${String(invNoRaw).trim()}`);
+                } else if (custNum && formattedDate) {
+                  m.drop_keys.add(`cd:${String(custNum).replace(/[^a-zA-Z0-9_]/g, '')}_${formattedDate}`);
+                } else if (custNum && week !== undefined && week !== null) {
+                  m.drop_keys.add(`cw:${String(custNum).replace(/[^a-zA-Z0-9_]/g, '')}_${String(week).trim()}`);
+                }
+              }
+
+              // Track compact daily & weekly sales curves for BI trend charts
+              if (formattedDate) {
+                if (!m.daily_sales[formattedDate]) {
+                  m.daily_sales[formattedDate] = { net: 0, vol: 0 };
+                }
+                m.daily_sales[formattedDate].net += netValue;
+                m.daily_sales[formattedDate].vol += volume;
+              }
+              {
+                let wkKey = '';
+                if (week !== undefined && week !== null && String(week).trim() !== '') {
+                  const wkNumMatch = String(week).match(/(\d+)/);
+                  wkKey = wkNumMatch ? `W${wkNumMatch[1]}` : String(week).trim().toUpperCase();
+                } else if (formattedDate) {
+                  const dayPart = parseInt(formattedDate.split('-')[2] || '1', 10);
+                  wkKey = `W${Math.min(Math.ceil(dayPart / 7), 5)}`;
+                }
+                if (wkKey) {
+                  if (!m.weekly_sales[wkKey]) {
+                    m.weekly_sales[wkKey] = { net: 0, vol: 0 };
+                  }
+                  m.weekly_sales[wkKey].net += netValue;
+                  m.weekly_sales[wkKey].vol += volume;
+                }
+              }
 
               if (custNum) {
                 const cNumStr = String(custNum).replace(/[^a-zA-Z0-9_]/g, '');
@@ -1042,6 +1083,26 @@ const DataManagement: React.FC = () => {
                 });
               }
 
+              const finalDailySales: Record<string, { net: number; vol: number }> = {};
+              if (m.daily_sales) {
+                Object.keys(m.daily_sales).forEach(d => {
+                  finalDailySales[d] = {
+                    net: Math.round(m.daily_sales[d].net * 100) / 100,
+                    vol: Math.round(m.daily_sales[d].vol * 100) / 100
+                  };
+                });
+              }
+
+              const finalWeeklySales: Record<string, { net: number; vol: number }> = {};
+              if (m.weekly_sales) {
+                Object.keys(m.weekly_sales).forEach(w => {
+                  finalWeeklySales[w] = {
+                    net: Math.round(m.weekly_sales[w].net * 100) / 100,
+                    vol: Math.round(m.weekly_sales[w].vol * 100) / 100
+                  };
+                });
+              }
+
               allMetricsDoc[salesmanCode] = {
                 salesman_code: m.salesman_code,
                 salesman_name: m.salesman_name,
@@ -1057,6 +1118,9 @@ const DataManagement: React.FC = () => {
                 brgy: m.brgy,
                 town: m.town,
                 frequency: { f1, f2, f3, f4 },
+                drop_count: m.drop_keys ? m.drop_keys.size : 0,
+                daily_sales: finalDailySales,
+                weekly_sales: finalWeeklySales,
                 incentives: finalIncentives,
                 ...(existingCml !== undefined ? { cml_count: existingCml } : {}),
                 ...(existingNewCustomerCount !== undefined ? { new_customer_count: existingNewCustomerCount } : {}),

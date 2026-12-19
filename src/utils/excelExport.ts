@@ -321,3 +321,94 @@ export const exportVd30ToExcel = (salesmen: any[], refVd30Items: any[], _teams: 
 
   XLSX.writeFile(wb, fileName);
 };
+
+export const exportVd30NonBuyingToExcel = (
+  itemCode: string,
+  itemDescription: string,
+  nonBuyingCustomers: Array<{
+    id: string;
+    name: string;
+    barangay?: string;
+    city?: string;
+    salesmanId?: string;
+    salesmanName?: string;
+    channel?: string;
+    isLargeSariSariStore?: boolean;
+  }>,
+  fileName?: string
+) => {
+  const wb = XLSX.utils.book_new();
+  const headerStyle = {
+    font: { bold: true, color: { rgb: 'FFFFFF' } },
+    fill: { fgColor: { rgb: '1E3A8A' } },
+    alignment: { horizontal: 'center', vertical: 'center' },
+    border: {
+      top: { style: 'thin', color: { rgb: '000000' } },
+      bottom: { style: 'thin', color: { rgb: '000000' } },
+      left: { style: 'thin', color: { rgb: '000000' } },
+      right: { style: 'thin', color: { rgb: '000000' } }
+    }
+  };
+  const cellStyle = {
+    alignment: { horizontal: 'left', vertical: 'center' },
+    border: {
+      top: { style: 'thin', color: { rgb: 'CCCCCC' } },
+      bottom: { style: 'thin', color: { rgb: 'CCCCCC' } },
+      left: { style: 'thin', color: { rgb: 'CCCCCC' } },
+      right: { style: 'thin', color: { rgb: 'CCCCCC' } }
+    }
+  };
+
+  const wsData: any[][] = [
+    [`VD30 Non-Buying Call List — ${itemCode}`, itemDescription || '', '', '', '', '', ''],
+    ['Customer Code', 'Store Name', 'SSS Tier', 'Barangay', 'City', 'Salesman ID', 'Channel']
+  ];
+
+  const sorted = [...nonBuyingCustomers].sort((a, b) =>
+    (a.city || '').localeCompare(b.city || '') ||
+    (a.barangay || '').localeCompare(b.barangay || '') ||
+    (a.name || '').localeCompare(b.name || '')
+  );
+
+  sorted.forEach(c => {
+    wsData.push([
+      c.id || '',
+      c.name || '',
+      c.isLargeSariSariStore ? 'SSS-Large' : 'SSS-Small',
+      c.barangay || '',
+      c.city || '',
+      c.salesmanId || '',
+      c.channel || ''
+    ]);
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+  for (let R = range.s.r; R <= range.e.r; R++) {
+    for (let C = range.s.c; C <= range.e.c; C++) {
+      const ref = XLSX.utils.encode_cell({ r: R, c: C });
+      if (!ws[ref]) continue;
+      if (R === 0) {
+        ws[ref].s = { font: { bold: true, sz: 12, color: { rgb: '1E3A8A' } } };
+      } else if (R === 1) {
+        ws[ref].s = headerStyle;
+      } else {
+        ws[ref].s = cellStyle;
+      }
+    }
+  }
+
+  ws['!cols'] = [
+    { wch: 18 },
+    { wch: 32 },
+    { wch: 12 },
+    { wch: 22 },
+    { wch: 20 },
+    { wch: 14 },
+    { wch: 22 }
+  ];
+
+  XLSX.utils.book_append_sheet(wb, ws, 'Non-Buying Stores');
+  const safeCode = (itemCode || 'VD30').replace(/[^a-zA-Z0-9_-]/g, '');
+  XLSX.writeFile(wb, fileName || `VD30_NonBuying_${safeCode}_${new Date().toISOString().split('T')[0]}.xlsx`);
+};

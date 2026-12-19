@@ -317,13 +317,45 @@ export const TmoPillarReport: React.FC<TmoPillarReportProps> = ({
                       </div>
                     </div>
                     {ssr && (
-                      <span style={{
-                        flexShrink: 0, fontSize: '10px', fontWeight: 700, padding: '2px 7px', borderRadius: '8px',
-                        background: ohCs <= 0 ? 'rgba(239,68,68,0.2)' : (estDaysLeft !== null && estDaysLeft < 7 ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.2)'),
-                        color: ohCs <= 0 ? '#f87171' : (estDaysLeft !== null && estDaysLeft < 7 ? '#fbbf24' : '#34d399')
-                      }}>
-                        {ohCs <= 0 ? 'OOS' : estDaysLeft !== null && estDaysLeft < 7 ? `~${Math.ceil(estDaysLeft)}d left` : `OH: ${ohCs} cs`}
-                      </span>
+                      <div className="bi-tip-wrap" onClick={e => e.stopPropagation()}>
+                        <span
+                          style={{
+                            flexShrink: 0,
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            padding: '2px 7px',
+                            borderRadius: '8px',
+                            cursor: 'help',
+                            background: ohCs <= 0 ? 'rgba(239,68,68,0.2)' : (estDaysLeft !== null && estDaysLeft < 7 ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.2)'),
+                            color: ohCs <= 0 ? '#f87171' : (estDaysLeft !== null && estDaysLeft < 7 ? '#fbbf24' : '#34d399')
+                          }}
+                        >
+                          {ohCs <= 0 ? 'OOS' : estDaysLeft !== null && estDaysLeft < 7 ? `~${Math.ceil(estDaysLeft)}d left` : `OH: ${ohCs} cs`}
+                        </span>
+                        <div className="bi-tip-box tabular-nums">
+                          {ohCs <= 0 ? (
+                            <>
+                              <div style={{ fontWeight: 700, color: '#f87171', marginBottom: '2px' }}>Out of Stock (OOS)</div>
+                              <div style={{ color: '#cbd5e1' }}>0 cs On-Hand in latest SSR{alCs > 0 ? ` (${alCs} cs allocated)` : ''}.</div>
+                            </>
+                          ) : estDaysLeft !== null && estDaysLeft < 7 ? (
+                            <>
+                              <div style={{ fontWeight: 700, color: '#fbbf24', marginBottom: '2px' }}>Low Stock Cover (~{estDaysLeft.toFixed(1)} days left)</div>
+                              <div style={{ color: '#cbd5e1' }}>
+                                On-Hand: <strong style={{ color: '#f8fafc' }}>{ohCs.toLocaleString()} cs</strong> ÷ Run-Rate <strong style={{ color: '#f8fafc' }}>{dailyRunRate.toFixed(1)} cs/day</strong>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div style={{ fontWeight: 700, color: '#34d399', marginBottom: '2px' }}>Healthy Stock On-Hand</div>
+                              <div style={{ color: '#cbd5e1' }}>
+                                On-Hand: <strong style={{ color: '#f8fafc' }}>{ohCs.toLocaleString()} cs</strong>
+                                {estDaysLeft !== null ? ` (~${Math.round(estDaysLeft)}d cover at ${dailyRunRate.toFixed(1)} cs/day)` : ''}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     )}
                   </div>
 
