@@ -1262,8 +1262,14 @@ thead .sticky-col {
 
 .bi-podium-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+  min-width: 0;
+}
+
+.bi-podium-grid > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (min-width: 900px) {
@@ -1434,7 +1440,11 @@ thead .sticky-col {
 .bi-stage-row {
   display: flex;
   gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
   height: 174px;
@@ -1442,7 +1452,7 @@ thead .sticky-col {
 }
 
 .bi-stage-row > .bi-stage-card {
-  flex: 0 0 152px;
+  flex: 0 0 136px;
   scroll-snap-align: start;
   height: 100%;
   display: flex;

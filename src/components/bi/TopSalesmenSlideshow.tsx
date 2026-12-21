@@ -258,7 +258,10 @@ export const TopSalesmenSlideshow: React.FC<TopSalesmenSlideshowProps> = ({
               background: 'rgba(15, 23, 42, 0.5)',
               border: '1px solid rgba(148, 163, 184, 0.1)',
               borderRadius: '12px',
-              padding: '14px'
+              padding: '14px',
+              minWidth: 0,
+              maxWidth: '100%',
+              overflow: 'hidden'
             }}
           >
             <div
