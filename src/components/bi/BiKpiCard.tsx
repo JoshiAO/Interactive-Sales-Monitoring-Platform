@@ -4,6 +4,7 @@ import { ArrowUpRight, ArrowDownRight } from 'lucide-react';
 export interface BiKpiCardProps {
   label: string;
   value: string | number;
+  compactValue?: string | number;
   fullValueTitle?: string;
   subtitle?: string;
   icon?: React.ReactNode;
@@ -30,6 +31,7 @@ export interface BiKpiCardProps {
 export const BiKpiCard: React.FC<BiKpiCardProps> = ({
   label,
   value,
+  compactValue,
   fullValueTitle,
   subtitle,
   icon,
@@ -52,9 +54,10 @@ export const BiKpiCard: React.FC<BiKpiCardProps> = ({
     <div
       className="bi-panel interactive"
       style={{
-        padding: '16px',
+        padding: '14px',
         containerType: 'inline-size',
         minHeight: '126px',
+        minWidth: 0,
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
@@ -63,41 +66,44 @@ export const BiKpiCard: React.FC<BiKpiCardProps> = ({
         borderTop: `2px solid ${accentColor}`
       }}
     >
-      {/* Top Row: Label + Badge / Icon */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+      {/* Top Row: Label + Icon (never collides with status badge on narrow phones) */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px', marginBottom: '6px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0, flex: 1 }}>
           <span
             style={{
-              fontSize: '12px',
+              fontSize: '11px',
               fontWeight: 600,
               color: 'var(--text-muted)',
               textTransform: 'uppercase',
               letterSpacing: '0.04em',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis'
+              lineHeight: 1.25,
+              wordBreak: 'break-word'
             }}
           >
             {label}
           </span>
           {statusBadge && (
-            <span
-              className="bi-badge tabular-nums"
-              style={{
-                color: statusBadge.color,
-                background: statusBadge.bg,
-                border: statusBadge.border ? `1px solid ${statusBadge.border}` : undefined
-              }}
-            >
-              {statusBadge.text}
-            </span>
+            <div>
+              <span
+                className="bi-badge tabular-nums"
+                style={{
+                  color: statusBadge.color,
+                  background: statusBadge.bg,
+                  border: statusBadge.border ? `1px solid ${statusBadge.border}` : undefined,
+                  fontSize: '10px',
+                  padding: '1px 7px'
+                }}
+              >
+                {statusBadge.text}
+              </span>
+            </div>
           )}
         </div>
         {icon && (
           <div
             style={{
-              width: '30px',
-              height: '30px',
+              width: '28px',
+              height: '28px',
               borderRadius: '8px',
               background: `${accentColor}1a`,
               border: `1px solid ${accentColor}38`,
@@ -113,12 +119,12 @@ export const BiKpiCard: React.FC<BiKpiCardProps> = ({
         )}
       </div>
 
-      {/* Main Value */}
+      {/* Main Value (uses compactValue on <520px mobile when provided so zero ellipsis!) */}
       <div
         className="tabular-nums"
         title={fullValueTitle || String(value)}
         style={{
-          fontSize: 'clamp(16px, 10.5cqi, 26px)',
+          fontSize: 'clamp(16px, 11.5cqi, 25px)',
           fontWeight: 700,
           color: 'var(--text-main)',
           letterSpacing: '-0.02em',
@@ -126,10 +132,17 @@ export const BiKpiCard: React.FC<BiKpiCardProps> = ({
           whiteSpace: 'nowrap',
           overflow: 'hidden',
           textOverflow: 'ellipsis',
-          marginBottom: progress ? '10px' : '8px'
+          marginBottom: progress ? '9px' : '8px'
         }}
       >
-        {value}
+        {compactValue !== undefined ? (
+          <>
+            <span className="bi-val-desktop">{value}</span>
+            <span className="bi-val-mobile">{compactValue}</span>
+          </>
+        ) : (
+          value
+        )}
       </div>
 
       {/* Optional Progress Bar with Time-Gone Marker */}
@@ -160,18 +173,22 @@ export const BiKpiCard: React.FC<BiKpiCardProps> = ({
         </div>
       )}
 
-      {/* Footer Row: Subtitle + MoM Delta / Right Meta */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '11px', marginTop: 'auto' }}>
-        <span
-          style={{
-            color: 'var(--text-muted)',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap'
-          }}
-        >
-          {subtitle || ''}
-        </span>
+      {/* Footer Row: Wraps cleanly on narrow screens so subtitle & MoM never crush each other */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', fontSize: '11px', marginTop: 'auto' }}>
+        {subtitle && (
+          <span
+            style={{
+              color: 'var(--text-muted)',
+              lineHeight: 1.3,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              maxWidth: '100%'
+            }}
+          >
+            {subtitle}
+          </span>
+        )}
 
         {hasMom ? (
           <span
@@ -181,12 +198,13 @@ export const BiKpiCard: React.FC<BiKpiCardProps> = ({
               alignItems: 'center',
               gap: '2px',
               fontWeight: 600,
+              fontSize: '10.5px',
               color: momPositiveGood ? '#10b981' : '#ef4444',
               flexShrink: 0
             }}
             title={`Change vs ${momDelta?.prevLabel || 'previous month'} snapshot`}
           >
-            {momVal >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
+            {momVal >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
             {momVal >= 0 ? '+' : ''}{momVal.toFixed(1)}%
             {momDelta?.prevLabel ? ` vs ${momDelta.prevLabel}` : ''}
           </span>
@@ -197,4 +215,3 @@ export const BiKpiCard: React.FC<BiKpiCardProps> = ({
     </div>
   );
 };
-

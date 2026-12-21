@@ -370,14 +370,15 @@ const Sales: React.FC = () => {
         cobDate={data.cobDate}
       />
 
-      {/* Consolidated Row 1: Core Commercial KPIs */}
+      {/* Consolidated 8-Card KPI Command Grid (4x2 Desktop, Balanced 2-Col + Full-Width Rich Cards on Mobile) */}
       <div className="bi-kpi-grid-4">
         <BiKpiCard
           label="STT Net Value"
           value={formatPeso(data.mtdSales)}
+          compactValue={formatCompactPeso(data.mtdSales)}
           fullValueTitle={`Actual: ${formatPeso(data.mtdSales)} | Target: ${formatPeso(data.target)} | Balance: ${formatPeso(data.balance)}`}
           subtitle={`Tgt ${formatCompactPeso(data.target)} • Bal ${formatCompactPeso(data.balance)}`}
-          icon={<PhilippinePeso size={17} />}
+          icon={<PhilippinePeso size={16} />}
           accentColor={sttPace.color}
           statusBadge={{
             text: `${sttPct.toFixed(1)}%`,
@@ -398,7 +399,7 @@ const Sales: React.FC = () => {
           value={data.uba.toLocaleString()}
           fullValueTitle={`Actual: ${data.uba.toLocaleString()} | Target: ${data.ubaTarget.toLocaleString()} | Balance: ${Math.max(data.ubaTarget - data.uba, 0).toLocaleString()}`}
           subtitle={`Tgt ${data.ubaTarget.toLocaleString()} • Bal ${Math.max(data.ubaTarget - data.uba, 0).toLocaleString()}`}
-          icon={<Users size={17} />}
+          icon={<Users size={16} />}
           accentColor={ubaPace.color}
           statusBadge={{
             text: `${ubaPct.toFixed(1)}%`,
@@ -417,18 +418,20 @@ const Sales: React.FC = () => {
         <BiKpiCard
           label="Volume (Cases)"
           value={`${data.mtdVolume.toLocaleString(undefined, { maximumFractionDigits: 1 })} CS`}
+          compactValue={`${data.mtdVolume.toLocaleString(undefined, { maximumFractionDigits: 0 })} CS`}
           subtitle={`Avg ${formatCompactPeso(avgValPerCase)} / case`}
-          icon={<Box size={17} />}
+          icon={<Box size={16} />}
           accentColor="#38bdf8"
           momDelta={{ pct: volMom, prevLabel }}
         />
 
-        {/* Separated Ex-Truck vs Booking Avg Drop Size BI Card */}
+        {/* Separated Ex-Truck vs Booking Avg Drop Size BI Card (Full 2-col on mobile, 1-col on desktop) */}
         <div
-          className="bi-panel interactive"
+          className="bi-panel interactive bi-kpi-span-mobile-2"
           style={{
-            padding: '16px',
+            padding: '14px',
             minHeight: '126px',
+            minWidth: 0,
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
@@ -442,7 +445,7 @@ const Sales: React.FC = () => {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-              <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>
+              <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>
                 Avg Drop Size
               </span>
               <span
@@ -458,8 +461,8 @@ const Sales: React.FC = () => {
             </div>
             <div
               style={{
-                width: '30px',
-                height: '30px',
+                width: '28px',
+                height: '28px',
                 borderRadius: '8px',
                 background: 'rgba(139, 92, 246, 0.14)',
                 border: '1px solid rgba(139, 92, 246, 0.3)',
@@ -470,12 +473,12 @@ const Sales: React.FC = () => {
                 flexShrink: 0
               }}
             >
-              <TrendingUp size={17} />
+              <TrendingUp size={16} />
             </div>
           </div>
 
           {dropSizeByModel.exTruck.hasReps && dropSizeByModel.booking.hasReps ? (
-            <div className="tabular-nums" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: 'auto' }}>
+            <div className="tabular-nums" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', marginTop: 'auto' }}>
               <div style={{ background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.22)', borderRadius: '8px', padding: '7px 9px' }}>
                 <div style={{ fontSize: '10px', fontWeight: 700, color: '#38bdf8', textTransform: 'uppercase', letterSpacing: '0.03em' }}>Ex-Truck</div>
                 <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)', lineHeight: 1.2, marginTop: '2px' }} title={formatPeso(dropSizeByModel.exTruck.avgDrop)}>
@@ -506,15 +509,12 @@ const Sales: React.FC = () => {
             </div>
           )}
         </div>
-      </div>
 
-      {/* Consolidated Row 2: Coverage, Loyalty & Return Health KPIs */}
-      <div className="bi-kpi-grid-4">
         <BiKpiCard
           label="CML Strike Rate"
           value={`${strikeRate.toFixed(1)}%`}
           subtitle={`CML ${data.cml.toLocaleString()} • Non-Buying ${Math.max(data.cml - data.uba, 0).toLocaleString()}`}
-          icon={<Target size={17} />}
+          icon={<Target size={16} />}
           accentColor="#3b82f6"
           progress={{
             pct: strikeRate,
@@ -522,12 +522,13 @@ const Sales: React.FC = () => {
           }}
         />
 
-        {/* Buying Frequency Rate Card: F1-F4 counts & percentage each */}
+        {/* Buying Frequency Rate Card: F1-F4 counts & percentage each (Full 2-col on mobile, 1-col on desktop) */}
         <div
-          className="bi-panel interactive"
+          className="bi-panel interactive bi-kpi-span-mobile-2"
           style={{
-            padding: '16px',
+            padding: '14px',
             minHeight: '126px',
+            minWidth: 0,
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
@@ -535,13 +536,13 @@ const Sales: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Buying Frequency Rate
             </span>
             <div
               style={{
-                width: '30px',
-                height: '30px',
+                width: '28px',
+                height: '28px',
                 borderRadius: '8px',
                 background: 'rgba(168, 85, 247, 0.14)',
                 border: '1px solid rgba(168, 85, 247, 0.3)',
@@ -552,11 +553,11 @@ const Sales: React.FC = () => {
                 flexShrink: 0
               }}
             >
-              <Repeat size={17} />
+              <Repeat size={16} />
             </div>
           </div>
 
-          <div className="tabular-nums" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', marginBottom: '8px' }}>
+          <div className="tabular-nums" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '6px', marginBottom: '8px' }}>
             {([
               { key: 'F1', val: f1, color: '#94a3b8', bg: 'rgba(148, 163, 184, 0.08)', border: 'rgba(148, 163, 184, 0.2)' },
               { key: 'F2', val: f2, color: '#60a5fa', bg: 'rgba(59, 130, 246, 0.08)', border: 'rgba(59, 130, 246, 0.22)' },
@@ -610,9 +611,10 @@ const Sales: React.FC = () => {
         <BiKpiCard
           label="Bad Stock Returns"
           value={formatPeso(data.bsr)}
+          compactValue={formatCompactPeso(data.bsr)}
           fullValueTitle={`BSR: ${formatPeso(data.bsr)} (${bsrPct.toFixed(2)}% of Net + BSR)`}
           subtitle="Bad Stock Returns (Est.)"
-          icon={<AlertTriangle size={17} />}
+          icon={<AlertTriangle size={16} />}
           accentColor={bsrColor}
           statusBadge={{
             text: `${bsrPct.toFixed(2)}%`,
@@ -626,9 +628,10 @@ const Sales: React.FC = () => {
         <BiKpiCard
           label="Good Stock Returns"
           value={formatPeso(data.gsr)}
+          compactValue={formatCompactPeso(data.gsr)}
           fullValueTitle={`GSR: ${formatPeso(data.gsr)} | Total Returns: ${totalReturnsPct.toFixed(2)}%`}
           subtitle={`GSR ${gsrPct.toFixed(2)}% • Total Ret ${totalReturnsPct.toFixed(2)}%`}
-          icon={<RotateCcw size={17} />}
+          icon={<RotateCcw size={16} />}
           accentColor="#f59e0b"
         />
       </div>

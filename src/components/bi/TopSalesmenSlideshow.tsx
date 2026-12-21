@@ -277,11 +277,12 @@ export const TopSalesmenSlideshow: React.FC<TopSalesmenSlideshowProps> = ({
             </div>
 
             {group.list.length === 0 ? (
-              <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12px' }}>
-                No eligible {group.key} salesmen for {activeMetric}.
+              <div className="bi-stage-empty">
+                <Trophy size={22} color="rgba(148, 163, 184, 0.35)" style={{ marginBottom: '8px' }} />
+                <div>No eligible {group.key} salesmen for {activeMetric}.</div>
               </div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
+              <div className="bi-stage-row hide-scrollbar">
                 {group.list.map((s, idx) => {
                   const style = RANK_STYLES[idx] || RANK_STYLES[2];
                   const stats = getMetricStats(s, activeMetric);
@@ -320,47 +321,49 @@ export const TopSalesmenSlideshow: React.FC<TopSalesmenSlideshowProps> = ({
                         }}
                       />
 
-                      <div className="bi-stage-card-content">
-                        {/* Rank Badge */}
-                        <div
+                      {/* Rank Badge */}
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: '8px',
+                          left: '8px',
+                          zIndex: 3,
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          background: style.badgeBg,
+                          color: style.text,
+                          fontSize: '10px',
+                          fontWeight: 800,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          boxShadow: '0 2px 6px rgba(0,0,0,0.35)'
+                        }}
+                      >
+                        {idx === 0 && <Crown size={10} />}
+                        #{idx + 1}
+                      </div>
+
+                      {isMe && (
+                        <span
                           style={{
                             position: 'absolute',
-                            top: '-4px',
-                            left: '-2px',
-                            padding: '2px 7px',
-                            borderRadius: '999px',
-                            background: style.badgeBg,
-                            color: style.text,
-                            fontSize: '10px',
-                            fontWeight: 800,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '3px',
-                            boxShadow: '0 2px 6px rgba(0,0,0,0.35)'
+                            top: '8px',
+                            right: '8px',
+                            zIndex: 3,
+                            fontSize: '9px',
+                            fontWeight: 700,
+                            padding: '2px 6px',
+                            borderRadius: '6px',
+                            background: '#3b82f6',
+                            color: '#fff'
                           }}
                         >
-                          {idx === 0 && <Crown size={10} />}
-                          #{idx + 1}
-                        </div>
+                          YOU
+                        </span>
+                      )}
 
-                        {isMe && (
-                          <span
-                            style={{
-                              position: 'absolute',
-                              top: '-4px',
-                              right: '-2px',
-                              fontSize: '9px',
-                              fontWeight: 700,
-                              padding: '2px 6px',
-                              borderRadius: '6px',
-                              background: '#3b82f6',
-                              color: '#fff'
-                            }}
-                          >
-                            YOU
-                          </span>
-                        )}
-
+                      <div className="bi-stage-card-content">
                         {/* Profile Photo */}
                         <div
                           style={{

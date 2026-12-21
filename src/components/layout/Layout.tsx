@@ -169,7 +169,7 @@ const Layout: React.FC = () => {
     <div style={{ display: 'flex', height: '100dvh', overflow: 'hidden', position: 'relative' }}>
 
       {/* Mobile Top Header */}
-      <header className="glass-panel desktop-hidden" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '60px', padding: '0 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 50, borderBottom: '1px solid var(--border)', borderRadius: 0 }}>
+      <header className="glass-panel desktop-hidden" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '60px', padding: '0 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 50, borderBottom: '1px solid var(--border)', borderRadius: 0, background: 'rgba(15, 23, 42, 0.94)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <button 
             onClick={() => setIsMobileMenuOpen(true)} 
@@ -187,17 +187,7 @@ const Layout: React.FC = () => {
       <div className={`desktop-hidden mobile-overlay ${isMobileMenuOpen ? 'open' : ''}`} onClick={() => setIsMobileMenuOpen(false)}>
         <aside className={`mobile-sidebar ${isMobileMenuOpen ? 'open' : ''}`} onClick={e => e.stopPropagation()}>
           <div style={{ marginBottom: '24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h2 style={{ color: 'var(--accent-primary)', fontSize: '20px', margin: 0 }}>Sales Monitoring</h2>
-              <button 
-                onClick={() => setIsMobileMenuOpen(false)} 
-                className="btn-icon min-h-[44px] min-w-[44px] active:scale-95"
-                style={{ minHeight: '44px', minWidth: '44px' }}
-                aria-label="Close Navigation Menu"
-              >
-                <X size={20} />
-              </button>
-            </div>
+            <h2 style={{ color: 'var(--accent-primary)', fontSize: '20px', margin: '0 0 16px 0' }}>Sales Monitoring</h2>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <div style={{ position: 'relative', width: '40px', height: '40px', borderRadius: '50%', flexShrink: 0 }}>
                 {photoURL ? (

@@ -243,9 +243,10 @@ const Home: React.FC = () => {
         <BiKpiCard
           label="Monthly Target"
           value={formatPeso(data.target)}
+          compactValue={formatCompactPeso(data.target)}
           fullValueTitle={formatPeso(data.target)}
           subtitle={`Ideal MTD: ${formatCompactPeso((data.target * pacing.timeGonePct) / 100)}`}
-          icon={<Target size={17} />}
+          icon={<Target size={16} />}
           accentColor="#3b82f6"
           momDelta={{ pct: targetMom, prevLabel }}
         />
@@ -253,9 +254,10 @@ const Home: React.FC = () => {
         <BiKpiCard
           label="MTD Sales (STT)"
           value={formatPeso(data.mtdSales)}
+          compactValue={formatCompactPeso(data.mtdSales)}
           fullValueTitle={formatPeso(data.mtdSales)}
           subtitle={`${data.mtdVolume.toLocaleString(undefined, { maximumFractionDigits: 0 })} CS • ${sttPace.label}`}
-          icon={<PhilippinePeso size={17} />}
+          icon={<PhilippinePeso size={16} />}
           accentColor={sttPace.color}
           statusBadge={{
             text: `${sttPct.toFixed(1)}%`,
@@ -274,13 +276,14 @@ const Home: React.FC = () => {
         <BiKpiCard
           label="Balance to Target"
           value={formatPeso(data.balance)}
+          compactValue={formatCompactPeso(data.balance)}
           fullValueTitle={formatPeso(data.balance)}
           subtitle={
             pacing.remainingSellingDays > 0
               ? `Need ${formatCompactPeso(requiredDaily)}/day (${pacing.remainingSellingDays}d left)`
               : (data.balance <= 0 ? 'Target Achieved' : 'Month Ended')
           }
-          icon={<Activity size={17} />}
+          icon={<Activity size={16} />}
           accentColor={data.balance <= 0 ? '#10b981' : '#f59e0b'}
           statusBadge={{
             text: `${Math.max(100 - sttPct, 0).toFixed(1)}% left`,
@@ -300,7 +303,7 @@ const Home: React.FC = () => {
           value={data.uba.toLocaleString()}
           fullValueTitle={`${data.uba.toLocaleString()} / ${data.ubaTarget.toLocaleString()} UBA`}
           subtitle={`Goal: ${data.ubaTarget.toLocaleString()} • Strike: ${strikeRate.toFixed(1)}%`}
-          icon={<TrendingUp size={17} />}
+          icon={<TrendingUp size={16} />}
           accentColor={ubaPace.color}
           statusBadge={{
             text: `${ubaPct.toFixed(1)}%`,

@@ -27,13 +27,14 @@ export const PacingBanner: React.FC<PacingBannerProps> = ({
   const projectedEom = currentDailyRate * pacing.totalSellingDays;
   const projectedPct = target > 0 ? (projectedEom / target) * 100 : 0;
   const varianceSign = paceStatus.variance >= 0 ? '+' : '';
+  const idealMtdTarget = (target * pacing.timeGonePct) / 100;
 
   return (
     <div className="bi-pacing-bar">
-      {/* Column 1: Time-Gone & Pace Progress */}
-      <div style={{ gridColumn: 'span 1', display: 'flex', flexDirection: 'column', gap: '6px', paddingRight: '8px' }}>
+      {/* Hero Pacing Strip (Full width on mobile, Col 1 on desktop) */}
+      <div className="bi-pacing-hero" style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--text-main)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', flexWrap: 'wrap' }}>
             <CalendarClock size={14} color="#3b82f6" />
             <span>{pacing.monthLabel}</span>
             {!pacing.isHistorical && (
@@ -80,7 +81,7 @@ export const PacingBanner: React.FC<PacingBannerProps> = ({
           )}
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-muted)' }} className="tabular-nums">
+        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 10px', fontSize: '11px', color: 'var(--text-muted)' }} className="tabular-nums">
           <span title={pacing.rangesSummary}>
             Selling Days: <strong style={{ color: 'var(--text-main)' }}>{pacing.elapsedSellingDays}/{pacing.totalSellingDays}</strong> ({pacing.fromWeekConfig ? 'Week Config' : 'Mon–Sat'})
           </span>
@@ -90,22 +91,22 @@ export const PacingBanner: React.FC<PacingBannerProps> = ({
         </div>
       </div>
 
-      {/* Column 2: Current Daily Run-Rate */}
-      <div style={{ borderLeft: '1px solid rgba(148,163,184,0.12)', paddingLeft: '14px' }}>
+      {/* Stat 1: Current Daily Run-Rate */}
+      <div className="bi-pacing-stat">
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '4px' }}>
           <Gauge size={13} color="#38bdf8" />
           <span>Current Run-Rate</span>
         </div>
-        <div className="tabular-nums" style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)' }} title={formatPeso(currentDailyRate)}>
+        <div className="tabular-nums" style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)' }} title={formatPeso(currentDailyRate)}>
           {formatCompactPeso(currentDailyRate)}<span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 400 }}>/day</span>
         </div>
         <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px' }}>
-          Avg across {pacing.elapsedSellingDays} selling {pacing.elapsedSellingDays === 1 ? 'day' : 'days'}
+          Avg across {pacing.elapsedSellingDays} {pacing.elapsedSellingDays === 1 ? 'day' : 'days'}
         </div>
       </div>
 
-      {/* Column 3: Required Daily Run-Rate */}
-      <div style={{ borderLeft: '1px solid rgba(148,163,184,0.12)', paddingLeft: '14px' }}>
+      {/* Stat 2: Required Daily Run-Rate */}
+      <div className="bi-pacing-stat">
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '4px' }}>
           <Flame size={13} color={requiredDailyRate > currentDailyRate * 1.15 && pacing.remainingSellingDays > 0 ? '#f59e0b' : '#10b981'} />
           <span>Required to Hit</span>
@@ -113,7 +114,7 @@ export const PacingBanner: React.FC<PacingBannerProps> = ({
         <div
           className="tabular-nums"
           style={{
-            fontSize: '16px',
+            fontSize: '15px',
             fontWeight: 700,
             color: balance <= 0 ? '#10b981' : (requiredDailyRate > currentDailyRate * 1.25 ? '#f59e0b' : 'var(--text-main)')
           }}
@@ -129,13 +130,13 @@ export const PacingBanner: React.FC<PacingBannerProps> = ({
         </div>
       </div>
 
-      {/* Column 4: Projected EOM Landing */}
-      <div style={{ borderLeft: '1px solid rgba(148,163,184,0.12)', paddingLeft: '14px' }}>
+      {/* Stat 3: Projected EOM Landing */}
+      <div className="bi-pacing-stat">
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '4px' }}>
           <TrendingUp size={13} color={projectedPct >= 100 ? '#10b981' : projectedPct >= 85 ? '#f59e0b' : '#ef4444'} />
           <span>{pacing.isHistorical ? 'Final Landing' : 'Projected EOM'}</span>
         </div>
-        <div className="tabular-nums" style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)' }} title={formatPeso(projectedEom)}>
+        <div className="tabular-nums" style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)' }} title={formatPeso(projectedEom)}>
           {formatCompactPeso(projectedEom)}
         </div>
         <div
@@ -151,28 +152,27 @@ export const PacingBanner: React.FC<PacingBannerProps> = ({
         </div>
       </div>
 
-      {/* Column 5: Target Gap */}
-      <div style={{ borderLeft: '1px solid rgba(148,163,184,0.12)', paddingLeft: '14px' }}>
+      {/* Stat 4: Ideal MTD Target */}
+      <div className="bi-pacing-stat">
         <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '4px' }}>
           Ideal MTD Target
         </div>
-        <div className="tabular-nums" style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)' }} title={formatPeso((target * pacing.timeGonePct) / 100)}>
-          {formatCompactPeso((target * pacing.timeGonePct) / 100)}
+        <div className="tabular-nums" style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)' }} title={formatPeso(idealMtdTarget)}>
+          {formatCompactPeso(idealMtdTarget)}
         </div>
         <div
           className="tabular-nums"
           style={{
             fontSize: '11px',
             fontWeight: 600,
-            color: mtdSales >= (target * pacing.timeGonePct) / 100 ? '#10b981' : '#ef4444',
+            color: mtdSales >= idealMtdTarget ? '#10b981' : '#ef4444',
             marginTop: '2px'
           }}
         >
-          {mtdSales >= (target * pacing.timeGonePct) / 100 ? '+' : ''}
-          {formatCompactPeso(mtdSales - (target * pacing.timeGonePct) / 100)} vs pace
+          {mtdSales >= idealMtdTarget ? '+' : ''}
+          {formatCompactPeso(mtdSales - idealMtdTarget)} vs pace
         </div>
       </div>
     </div>
   );
 };
-
