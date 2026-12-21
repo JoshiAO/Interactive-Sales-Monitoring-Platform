@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Trophy, Pause, Play, Truck, ClipboardList, Crown, Users } from 'lucide-react';
-import { formatCompactPeso } from './biFormatters';
 
 type MetricTab = 'STT' | 'UBA' | 'VD30';
 const METRIC_ORDER: MetricTab[] = ['STT', 'UBA', 'VD30'];
@@ -90,27 +89,12 @@ export const TopSalesmenSlideshow: React.FC<TopSalesmenSlideshowProps> = ({
 
   const getMetricStats = (s: any, metric: MetricTab) => {
     if (metric === 'STT') {
-      const pct = s.target > 0 ? (s.mtdSales / s.target) * 100 : 0;
-      return {
-        pct,
-        actualStr: formatCompactPeso(s.mtdSales || 0),
-        targetStr: formatCompactPeso(s.target || 0)
-      };
+      return { pct: s.target > 0 ? (s.mtdSales / s.target) * 100 : 0 };
     }
     if (metric === 'UBA') {
-      const pct = s.ubaTarget > 0 ? (s.uba / s.ubaTarget) * 100 : 0;
-      return {
-        pct,
-        actualStr: `${(s.uba || 0).toLocaleString()} accts`,
-        targetStr: `${(s.ubaTarget || 0).toLocaleString()}`
-      };
+      return { pct: s.ubaTarget > 0 ? (s.uba / s.ubaTarget) * 100 : 0 };
     }
-    const pct = s.vd30Target > 0 ? (s.vd30 / s.vd30Target) * 100 : 0;
-    return {
-      pct,
-      actualStr: `${s.vd30 || 0}/${s.vd30Target || 0} items`,
-      targetStr: `${s.vd30Target || 0}`
-    };
+    return { pct: s.vd30Target > 0 ? (s.vd30 / s.vd30Target) * 100 : 0 };
   };
 
   const { groups, myRankInfo } = useMemo(() => {
@@ -448,25 +432,15 @@ export const TopSalesmenSlideshow: React.FC<TopSalesmenSlideshowProps> = ({
                         <div
                           className="tabular-nums"
                           style={{
-                            fontSize: '20px',
+                            fontSize: '21px',
                             fontWeight: 800,
                             color: metricMeta.color,
                             textShadow: '0 2px 8px rgba(0,0,0,0.7)',
-                            lineHeight: 1.1
+                            lineHeight: 1.1,
+                            paddingBottom: '2px'
                           }}
                         >
                           {stats.pct.toFixed(1)}%
-                        </div>
-                        <div
-                          className="tabular-nums"
-                          style={{
-                            fontSize: '11px',
-                            color: '#cbd5e1',
-                            textShadow: '0 1px 3px rgba(0,0,0,0.6)',
-                            marginTop: '3px'
-                          }}
-                        >
-                          {stats.actualStr}
                         </div>
                       </div>
                     </div>
