@@ -1,36 +1,164 @@
-export const getCurrentWeek = (cobDateStr?: string, weekMapping?: Record<string, { start: string; end: string }>): number => {
-  const d = cobDateStr ? new Date(cobDateStr) : new Date();
-  const day = d.getDate();
+export interface WeekMappingEntry {
+  start: string;
+  end: string;
+  days?: number[];
+}
 
-  if (weekMapping) {
-    // Check if the day falls into any mapped week
+export type WeekMapping = Record<string, WeekMappingEntry>;
+
+export const formatCompactDayRanges = (days: number[]): string => {
+  if (!days || days.length === 0) return '—';
+  const sorted = Array.from(new Set(days)).sort((a, b) => a - b);
+  const parts: string[] = [];
+  let rangeStart = sorted[0];
+  let prev = sorted[0];
+
+  for (let i = 1; i < sorted.length; i++) {
+    const curr = sorted[i];
+    if (curr === prev + 1) {
+      prev = curr;
+    } else {
+      parts.push(rangeStart === prev ? `${rangeStart}` : `${rangeStart}–${prev}`);
+      rangeStart = curr;
+      prev = curr;
+    }
+  }
+  parts.push(rangeStart === prev ? `${rangeStart}` : `${rangeStart}–${prev}`);
+  return parts.join(', ');
+};
+
+/**
+ * Expands a single WeekMappingEntry into explicit day-of-month numbers.
+ * - If `days` array is explicitly stored (new interactive calendar), returns those exact days
+ *   (WYSIWYG: includes painted Sundays and respects mid-week holiday gaps).
+ * - If only legacy `start`/`end` are stored, expands [start..end], keeping Sundays if they
+ *   are explicit endpoints (e.g. start=27) and excluding interior Sundays.
+ */
+export const expandWeekEntryDays = (
+  entry: WeekMappingEntry | undefined,
+  year: number,
+  month: number
+): number[] => {
+  if (!entry) return [];
+  const daysInMonth = new Date(year, month, 0).getDate();
+
+  if (Array.isArray(entry.days)) {
+    return Array.from(
+      new Set(
+        entry.days
+          .map(d => parseInt(String(d), 10))
+          .filter(d => !isNaN(d) && d >= 1 && d <= daysInMonth)
+      )
+    ).sort((a, b) => a - b);
+  }
+
+  const s = entry.start ? parseInt(String(entry.start), 10) : NaN;
+  const e = entry.end ? parseInt(String(entry.end), 10) : NaN;
+  if (isNaN(s) || isNaN(e) || s < 1 || e < s) return [];
+
+  const clampedStart = Math.max(1, Math.min(s, daysInMonth));
+  const clampedEnd = Math.max(1, Math.min(e, daysInMonth));
+  const result: number[] = [];
+  for (let d = clampedStart; d <= clampedEnd; d++) {
+    const isSunday = new Date(year, month - 1, d).getDay() === 0;
+    if (!isSunday || d === clampedStart || d === clampedEnd) {
+      result.push(d);
+    }
+  }
+  return result;
+};
+
+/**
+ * Resolves the appropriate WeekMapping for a target YYYY-MM month key from
+ * per-month storage (`weekMappingsByMonth`), falling back to legacy `weekMapping`.
+ */
+export const resolveWeekMappingForMonth = (
+  monthKey: string,
+  weekMappingsByMonth?: Record<string, WeekMapping>,
+  legacyWeekMapping?: WeekMapping
+): WeekMapping => {
+  const perMonth = weekMappingsByMonth?.[monthKey];
+  if (perMonth && hasAnyConfiguredWeek(perMonth)) {
+    return perMonth;
+  }
+  return legacyWeekMapping || {};
+};
+
+export const hasAnyConfiguredWeek = (weekMapping?: WeekMapping): boolean => {
+  if (!weekMapping) return false;
+  for (let w = 1; w <= 5; w++) {
+    const m = weekMapping[String(w)];
+    if (!m) continue;
+    if (Array.isArray(m.days) && m.days.length > 0) return true;
+    if (!Array.isArray(m.days) && (m.start || m.end)) return true;
+  }
+  return false;
+};
+
+const parseCobParts = (cobDateStr?: string): { year: number; month: number; day: number } => {
+  const fallback = new Date();
+  if (!cobDateStr) {
+    return { year: fallback.getFullYear(), month: fallback.getMonth() + 1, day: fallback.getDate() };
+  }
+  const parts = cobDateStr.split('-').map(Number);
+  if (parts.length >= 3 && parts[0] && parts[1] && parts[2]) {
+    return { year: parts[0], month: parts[1], day: parts[2] };
+  }
+  const d = new Date(cobDateStr);
+  if (!isNaN(d.getTime())) {
+    return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+  }
+  return { year: fallback.getFullYear(), month: fallback.getMonth() + 1, day: fallback.getDate() };
+};
+
+export const getCurrentWeek = (cobDateStr?: string, weekMapping?: WeekMapping): number => {
+  const { year, month, day } = parseCobParts(cobDateStr);
+
+  if (weekMapping && hasAnyConfiguredWeek(weekMapping)) {
+    // 1. Exact membership check in explicit days[]
     for (let w = 1; w <= 5; w++) {
-      const mapping = weekMapping[w.toString()];
-      if (mapping && mapping.start && mapping.end) {
-        const start = parseInt(mapping.start);
-        const end = parseInt(mapping.end);
-        if (day >= start && day <= end) {
-          return w;
-        }
+      const m = weekMapping[String(w)];
+      if (Array.isArray(m?.days) && m.days.includes(day)) {
+        return w;
       }
     }
+    // 2. Span check [min..max] (handles mid-week holiday or legacy start/end)
+    for (let w = 1; w <= 5; w++) {
+      const days = expandWeekEntryDays(weekMapping[String(w)], year, month);
+      if (days.length > 0 && day >= days[0] && day <= days[days.length - 1]) {
+        return w;
+      }
+    }
+    // 3. If COB falls on an off-day between weeks, snap to the latest week started <= day
+    let nearestWeek = 0;
+    let nearestEnd = -1;
+    for (let w = 1; w <= 5; w++) {
+      const days = expandWeekEntryDays(weekMapping[String(w)], year, month);
+      if (days.length > 0 && days[0] <= day && days[days.length - 1] > nearestEnd) {
+        nearestEnd = days[days.length - 1];
+        nearestWeek = w;
+      }
+    }
+    if (nearestWeek > 0) return nearestWeek;
   }
 
   // Fallback to strict math
   return Math.min(Math.ceil(day / 7), 5);
 };
 
-export const getActiveWeeksCount = (weekMapping?: Record<string, { start: string; end: string }>): number => {
+export const getActiveWeeksCount = (weekMapping?: WeekMapping): number => {
   if (!weekMapping) return 5;
-  let hasAny = false;
   let count = 0;
   for (let w = 1; w <= 5; w++) {
-    if (weekMapping[w.toString()]?.start || weekMapping[w.toString()]?.end) {
-      hasAny = true;
+    const m = weekMapping[String(w)];
+    if (!m) continue;
+    if (Array.isArray(m.days)) {
+      if (m.days.length > 0) count++;
+    } else if (m.start || m.end) {
       count++;
     }
   }
-  return hasAny ? count : 5; // fallback to 5 if entirely blank
+  return count > 0 ? count : 5;
 };
 
 export interface SellingDaysPacing {
@@ -50,45 +178,33 @@ export interface SellingDaysPacing {
 
 /**
  * Resolves the exact selling days (day-of-month numbers) for a given year/month
- * using the configured Week Date Configuration (weekMapping) when present,
- * excluding Sundays. Falls back to all Mon-Sat days in the month if unconfigured.
+ * using the configured Week Date Configuration (weekMapping) when present.
+ * Falls back to all Mon-Sat days in the month if unconfigured.
  */
 export const getConfiguredSellingDays = (
   year: number,
   month: number,
-  weekMapping?: Record<string, { start: string; end: string }>
+  weekMapping?: WeekMapping
 ): { days: number[]; fromWeekConfig: boolean; rangesSummary: string } => {
   const daysInMonth = new Date(year, month, 0).getDate();
-  const ranges: Array<{ week: number; start: number; end: number }> = [];
+  const sellingDaysSet = new Set<number>();
+  const summaryParts: string[] = [];
 
-  if (weekMapping) {
+  if (weekMapping && hasAnyConfiguredWeek(weekMapping)) {
     for (let w = 1; w <= 5; w++) {
-      const m = weekMapping[String(w)];
-      const s = m?.start ? parseInt(String(m.start), 10) : NaN;
-      const e = m?.end ? parseInt(String(m.end), 10) : NaN;
-      if (!isNaN(s) && !isNaN(e) && s >= 1 && e >= s) {
-        ranges.push({
-          week: w,
-          start: Math.max(1, Math.min(s, daysInMonth)),
-          end: Math.max(1, Math.min(e, daysInMonth))
-        });
+      const wDays = expandWeekEntryDays(weekMapping[String(w)], year, month);
+      if (wDays.length > 0) {
+        wDays.forEach(d => sellingDaysSet.add(d));
+        summaryParts.push(`W${w}: ${formatCompactDayRanges(wDays)}`);
       }
     }
-  }
-
-  const sellingDaysSet = new Set<number>();
-
-  if (ranges.length > 0) {
-    ranges.forEach(r => {
-      for (let d = r.start; d <= r.end; d++) {
-        if (new Date(year, month - 1, d).getDay() !== 0) {
-          sellingDaysSet.add(d);
-        }
-      }
-    });
-    const days = Array.from(sellingDaysSet).sort((a, b) => a - b);
-    const rangesSummary = ranges.map(r => `W${r.week}: ${r.start}–${r.end}`).join(', ');
-    return { days, fromWeekConfig: true, rangesSummary };
+    if (sellingDaysSet.size > 0) {
+      return {
+        days: Array.from(sellingDaysSet).sort((a, b) => a - b),
+        fromWeekConfig: true,
+        rangesSummary: summaryParts.join(' | ')
+      };
+    }
   }
 
   // Fallback when Week Date Configuration is blank: all Mon-Sat days in the month
@@ -108,7 +224,7 @@ export const countSellingDaysUpTo = (
   year: number,
   month: number,
   upToDay: number,
-  weekMapping?: Record<string, { start: string; end: string }>
+  weekMapping?: WeekMapping
 ): number => {
   const { days } = getConfiguredSellingDays(year, month, weekMapping);
   return days.filter(d => d <= upToDay).length;
@@ -116,13 +232,13 @@ export const countSellingDaysUpTo = (
 
 /**
  * Calculates selling days elapsed/total using Week Date Configuration (weekMapping)
- * when configured (excluding Sundays), falling back to Mon-Sat for the given COB date
- * or historical snapshot month (YYYY-MM).
+ * when configured (WYSIWYG painted dates, including working Sundays), falling back
+ * to Mon-Sat for the given COB date or historical snapshot month (YYYY-MM).
  */
 export const getSellingDaysPacing = (
   cobDateStr?: string,
   selectedMonth?: string,
-  weekMapping?: Record<string, { start: string; end: string }>
+  weekMapping?: WeekMapping
 ): SellingDaysPacing => {
   const isHistorical = Boolean(selectedMonth && selectedMonth !== 'current');
   let year: number;
@@ -135,11 +251,10 @@ export const getSellingDaysPacing = (
     month = parts[1] || (new Date().getMonth() + 1);
     cobDay = new Date(year, month, 0).getDate();
   } else {
-    const fallback = new Date();
-    const parts = (cobDateStr || '').split('-').map(Number);
-    year = parts[0] || fallback.getFullYear();
-    month = parts[1] || (fallback.getMonth() + 1);
-    cobDay = parts[2] || fallback.getDate();
+    const parsed = parseCobParts(cobDateStr);
+    year = parsed.year;
+    month = parsed.month;
+    cobDay = parsed.day;
   }
 
   const daysInMonth = new Date(year, month, 0).getDate();
@@ -158,21 +273,8 @@ export const getSellingDaysPacing = (
     year: 'numeric'
   });
 
-  // Resolve active week number from weekMapping (or fallback)
-  let currentWeek = Math.min(Math.ceil(clampedCobDay / 7), 5);
-  if (weekMapping) {
-    for (let w = 1; w <= 5; w++) {
-      const m = weekMapping[String(w)];
-      if (m?.start && m?.end) {
-        const s = parseInt(String(m.start), 10);
-        const e = parseInt(String(m.end), 10);
-        if (!isNaN(s) && !isNaN(e) && clampedCobDay >= s && clampedCobDay <= e) {
-          currentWeek = w;
-          break;
-        }
-      }
-    }
-  }
+  const cobStrForWeek = `${year}-${String(month).padStart(2, '0')}-${String(clampedCobDay).padStart(2, '0')}`;
+  const currentWeek = getCurrentWeek(cobStrForWeek, weekMapping);
 
   return {
     year,

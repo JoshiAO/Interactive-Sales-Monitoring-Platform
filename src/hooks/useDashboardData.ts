@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { get, set, del } from 'idb-keyval';
 import { useUsersCache } from './useUsersCache';
 import { evaluateGamification } from '../utils/evaluateGamification';
-import { getPreviousMonthKey } from '../utils/dateUtils';
+import { getPreviousMonthKey, resolveWeekMappingForMonth, type WeekMapping } from '../utils/dateUtils';
 
 export interface DailySalesPoint {
   date: string;
@@ -94,7 +94,7 @@ interface DashboardData {
   historicalMedals?: any;
   refVd30Items: any[];
   cobDate?: string;
-  weekMapping?: Record<string, { start: string; end: string }>;
+  weekMapping?: WeekMapping;
 }
 
 export const useDashboardData = (selectedTeam: string = 'all', forceAllSalesmen: boolean | 'team' = false) => {
@@ -144,7 +144,14 @@ export const useDashboardData = (selectedTeam: string = 'all', forceAllSalesmen:
         const lastDataUpload = globalData?.lastDataUpload || 0;
         const lastReferenceUpload = globalData?.lastReferenceUpload || 0;
         const cobDate = globalData?.cobDate || new Date().toISOString().split('T')[0];
-        const weekMapping = globalData?.weekMapping || {};
+        const activeMonthKey = selectedMonth && selectedMonth !== 'current'
+          ? selectedMonth
+          : cobDate.slice(0, 7);
+        const weekMapping = resolveWeekMappingForMonth(
+          activeMonthKey,
+          globalData?.weekMappingsByMonth,
+          globalData?.weekMapping
+        );
 
         const metricsCacheKey = 'dashboard_metrics_cache_v3';
         const referenceCacheKey = 'dashboard_reference_cache_v3';

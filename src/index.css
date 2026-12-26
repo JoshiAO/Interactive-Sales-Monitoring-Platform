@@ -1525,6 +1525,62 @@ thead .sticky-col {
   transform: translateY(0);
 }
 
+/* ==========================================================================
+   INTERACTIVE WEEK DATE CALENDAR STUDIO
+   ========================================================================== */
+.week-cal-studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+@media (min-width: 1024px) {
+  .week-cal-studio {
+    grid-template-columns: 1.35fr 0.85fr;
+    align-items: start;
+  }
+}
+
+.week-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.week-cal-cell {
+  position: relative;
+  min-height: 58px;
+  border-radius: 10px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.week-cal-cell:hover {
+  transform: translateY(-1px);
+}
+
+.week-cal-cell:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 520px) {
+  .week-cal-grid {
+    gap: 4px;
+  }
+  .week-cal-cell {
+    min-height: 48px;
+    padding: 5px;
+    border-radius: 8px;
+  }
+}
+
 
 
 

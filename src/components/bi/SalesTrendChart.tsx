@@ -4,7 +4,7 @@ import {
 } from 'recharts';
 import { TrendingUp, Calendar, Info } from 'lucide-react';
 import type { DailySalesPoint, WeeklySalesPoint } from '../../hooks/useDashboardData';
-import { countSellingDaysUpTo, type SellingDaysPacing } from '../../utils/dateUtils';
+import { countSellingDaysUpTo, type SellingDaysPacing, type WeekMapping } from '../../utils/dateUtils';
 import { formatCompactPeso, formatPeso } from './biFormatters';
 
 interface SalesTrendChartProps {
@@ -12,7 +12,7 @@ interface SalesTrendChartProps {
   weeklySales: WeeklySalesPoint[];
   target: number;
   pacing: SellingDaysPacing;
-  weekMapping?: Record<string, { start: string; end: string }>;
+  weekMapping?: WeekMapping;
   height?: number;
 }
 
